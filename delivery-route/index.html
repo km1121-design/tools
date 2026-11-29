@@ -112,6 +112,8 @@
         let completedAt = {}; // 納品完了の時刻（HH:MM）
         let isEditMode = false;
         let showReport = false;
+        let showHistory = false;
+        let historyDate = null; // 履歴で詳細を開いている日
         let showSkipped = false;
         let selected = new Set(); // まとめて完了するためにチェックした店舗
 
@@ -134,6 +136,163 @@
                     completedAt
                 }));
             } catch (e) {}
+            saveHistory();
+        }
+
+        // ===== 履歴（日ごとの配送記録をこの端末に残す） =====
+        const HISTORY_KEY = 'delivery-route-history-v1';
+        const HISTORY_DAYS = 400;
+
+        function dateKey(d = new Date()) {
+            const pad = n => String(n).padStart(2, '0');
+            return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+        }
+
+        function loadHistory() {
+            try { return JSON.parse(localStorage.getItem(HISTORY_KEY)) || {}; } catch (e) { return {}; }
+        }
+
+        // その日の配送する店舗の記録を、変更のたびに上書き保存する
+        function saveHistory() {
+            const history = loadHistory();
+            const key = dateKey();
+            const items = routeList.filter(isDelivering).map(item => ({
+                name: item.name,
+                qty: qtyOf(item.id),
+                done: itemStatuses[item.id] === 'completed',
+                time: completedAt[item.id] || '',
+                collection: item.payment ? (collections[item.id] || 0) : null
+            }));
+            if (items.length) {
+                history[key] = { date: key, items };
+            } else {
+                delete history[key];
+            }
+            const keys = Object.keys(history).sort();
+            keys.slice(0, Math.max(0, keys.length - HISTORY_DAYS)).forEach(k => delete history[k]);
+            try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); } catch (e) {}
+        }
+
+        function summarize(day) {
+            const done = day.items.filter(i => i.done).length;
+            const boxes = day.items.reduce((s, i) => s + i.qty, 0);
+            const collection = day.items.reduce((s, i) => s + (i.collection || 0), 0);
+            return { count: day.items.length, done, boxes, collection };
+        }
+
+        function formatDay(key) {
+            const [y, m, d] = key.split('-').map(Number);
+            const w = '日月火水木金土'[new Date(y, m - 1, d).getDay()];
+            return `${y}/${m}/${d}（${w}）`;
+        }
+
+        window.openHistory = function(key) {
+            showHistory = true;
+            historyDate = key || null;
+            render();
+            window.scrollTo(0, 0);
+        };
+
+        window.closeHistory = function() {
+            if (historyDate) { historyDate = null; } else { showHistory = false; }
+            render();
+            window.scrollTo(0, 0);
+        };
+
+        window.sendHistoryLine = function(key) {
+            const day = loadHistory()[key];
+            if (!day) return;
+            const sum = summarize(day);
+            let text = `【配送記録】${formatDay(key)}\n\n`;
+            day.items.forEach((i, idx) => {
+                text += `${idx + 1}. ${i.name}: ${i.qty}箱 [${i.done ? '完了' + (i.time ? ' ' + i.time : '') : '未完'}]${i.collection ? ` 集金${yen(i.collection)}` : ''}\n`;
+            });
+            text += `\n完了: ${sum.done}/${sum.count}件\n総箱数: ${sum.boxes}箱`;
+            if (sum.collection) text += `\n集金合計: ${yen(sum.collection)}`;
+            deliver(text, 'line');
+        };
+
+        // 全履歴をCSV（Excel・スプレッドシートで開ける形）で保存
+        window.downloadHistoryCsv = function() {
+            const history = loadHistory();
+            const rows = [['日付', '店舗', '箱数', '状態', '完了時刻', '集金額']];
+            Object.keys(history).sort().forEach(key => {
+                history[key].items.forEach(i => {
+                    rows.push([key, i.name, i.qty, i.done ? '完了' : '未完', i.time, i.collection == null ? '' : i.collection]);
+                });
+            });
+            if (rows.length === 1) {
+                showToast('まだ履歴がありません');
+                return;
+            }
+            const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+            a.download = `delivery-history_${dateKey()}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+        };
+
+        function renderHistoryHTML() {
+            const history = loadHistory();
+            const keys = Object.keys(history).sort().reverse();
+            let body = '';
+
+            if (historyDate && history[historyDate]) {
+                const day = history[historyDate];
+                const sum = summarize(day);
+                const rows = day.items.map((i, idx) => `
+                    <tr class="border-b border-gray-200">
+                        <td class="p-2">${idx + 1}</td>
+                        <td class="p-2 font-bold">${i.name}${i.collection ? ` <span class="text-xs text-red-600">💴${yen(i.collection)}</span>` : ''}</td>
+                        <td class="p-2 text-center tabular-nums">${i.qty}</td>
+                        <td class="p-2 text-center text-xs font-bold">${i.done ? `<span class="text-green-600">完了${i.time ? '<br>' + i.time : ''}</span>` : '<span class="text-red-500">未完</span>'}</td>
+                    </tr>`).join('');
+                body = `
+                    <div class="bg-white rounded-xl shadow-sm p-4 mb-4 border border-gray-200">
+                        <h2 class="text-lg font-bold text-gray-900">${formatDay(historyDate)}</h2>
+                        <p class="text-sm text-gray-600 mt-1">完了 ${sum.done}/${sum.count}件 ・ ${sum.boxes}箱${sum.collection ? ` ・ 集金 ${yen(sum.collection)}` : ''}</p>
+                    </div>
+                    <button onclick="sendHistoryLine('${historyDate}')" class="w-full py-3 mb-4 rounded-xl bg-[#06C755] text-white font-bold shadow-sm">この日の記録をLINEで送る</button>
+                    <div class="bg-white rounded-xl shadow-sm overflow-hidden border border-gray-200">
+                        <table class="w-full text-sm">
+                            <thead class="bg-gray-100 text-gray-600 text-xs">
+                                <tr><th class="p-2 text-left w-8">#</th><th class="p-2 text-left">納品先</th><th class="p-2 text-center w-14">箱数</th><th class="p-2 text-center w-16">状態</th></tr>
+                            </thead>
+                            <tbody>${rows}</tbody>
+                        </table>
+                    </div>`;
+            } else {
+                const list = keys.map(key => {
+                    const sum = summarize(history[key]);
+                    return `
+                        <button onclick="openHistory('${key}')" class="w-full text-left bg-white rounded-xl shadow-sm p-4 mb-2 border border-gray-200 flex justify-between items-center">
+                            <span>
+                                <span class="block font-bold text-gray-900">${formatDay(key)}</span>
+                                <span class="block text-xs text-gray-500 mt-0.5">完了 ${sum.done}/${sum.count}件 ・ ${sum.boxes}箱${sum.collection ? ` ・ 集金 ${yen(sum.collection)}` : ''}</span>
+                            </span>
+                            <span class="text-gray-400">›</span>
+                        </button>`;
+                }).join('');
+                body = `
+                    <button onclick="downloadHistoryCsv()" class="w-full py-3 mb-4 rounded-xl bg-white text-gray-800 border border-gray-300 font-bold shadow-sm">📄 全履歴をCSVで保存</button>
+                    ${list || '<p class="text-center text-gray-400 py-10">まだ履歴がありません</p>'}
+                    <p class="text-xs text-gray-400 mt-4">履歴はこの端末に保存されます（最大${HISTORY_DAYS}日分）。アプリを削除すると消えるため、必要に応じてCSVで保存してください。</p>`;
+            }
+
+            return `
+                <div class="max-w-md mx-auto min-h-screen bg-gray-50">
+                    <header class="bg-gray-800 text-white p-4 sticky top-0 z-10 shadow-lg">
+                        <div class="flex justify-between items-center">
+                            <button onclick="closeHistory()" class="px-3 py-1.5 text-sm bg-gray-700 border border-gray-600 rounded-lg font-bold shadow-sm">← 戻る</button>
+                            <h1 class="text-lg font-bold tracking-wide">配送履歴</h1>
+                            <span class="w-16"></span>
+                        </div>
+                    </header>
+                    <main class="p-4">${body}</main>
+                </div>
+            `;
         }
 
         function loadState() {
@@ -542,7 +701,9 @@
         function render() {
             saveState();
             const app = document.getElementById('app');
-            if (showReport) {
+            if (showHistory) {
+                app.innerHTML = renderHistoryHTML();
+            } else if (showReport) {
                 app.innerHTML = renderReportHTML();
             } else {
                 app.innerHTML = renderMainHTML();
@@ -905,6 +1066,8 @@ ${hasCollection() ? `
                                 </tbody>
                             </table>
                         </div>
+
+                        <button onclick="openHistory()" class="w-full py-3 mb-4 rounded-xl bg-white text-gray-800 border border-gray-300 font-bold shadow-sm no-print">📅 過去の配送履歴を見る</button>
 
                         <div class="bg-white rounded-xl shadow-sm p-4 mb-4 border border-gray-200 no-print">
                             <h3 class="text-sm font-bold text-gray-800 mb-1">📌 ピン位置を他の端末と共有</h3>
