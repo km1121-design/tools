@@ -9,7 +9,7 @@
 | `dashboard/` | Gooner運送事業部 経営分析ダッシュボード（Vite + React。ビルドして配置） | `/dashboard/` |
 | `invoice-tool/` | 請求書作成ツール（静的HTML/JS） | `/invoice-tool/` |
 | `delivery-route/` | 配送ルート管理（静的HTML。スマホ向け） | `/delivery-route/` |
-| `apps-script/delivery-route.gs` | 配送ルート管理のシート連携（Google Apps Script。公開はしない） | — |
+| `apps-script/` | 配送ルート管理のシート連携（Google Apps Script。公開はしない。main に入ると自動で更新） | — |
 
 ## 経緯
 
@@ -42,4 +42,17 @@ cd dashboard && npm install && npm run dev
 4. アプリの「報告 → シート連携」に URL・合言葉・名前を入れて「保存してつなぐ」（端末ごとに1回）
 
 URL と合言葉はアプリのコードに書かず、各端末にだけ保存する（このリポジトリは公開のため）。
-.gs を書き換えたら「デプロイを管理 → 編集 → 新しいバージョン」で出し直す（URL は変わらない）。
+### スクリプトの自動更新（GitHub Actions）
+
+`apps-script/` を変えて main に入ると、`.github/workflows/apps-script.yml` が clasp でスクリプトを書き換え、
+同じデプロイを新しいバージョンで出し直す（URL は変わらない）。縁アプリ（Vegetable-tool）と同じ仕組み。
+GitHub の Settings → Secrets and variables → Actions に次の3つを入れると動く（未設定のあいだは飛ばす）。
+
+| シークレット | 中身 |
+| --- | --- |
+| `CLASPRC_JSON` | `npx @google/clasp@2.4.2 login` で作られた `~/.clasprc.json` の中身（縁アプリと同じ Google アカウントなら同じもの） |
+| `APPS_SCRIPT_ID` | Apps Script の「プロジェクトの設定」にあるスクリプト ID |
+| `APPS_SCRIPT_DEPLOYMENT_ID` | 「デプロイを管理」にあるデプロイ ID（ウェブアプリの URL の `/s/` と `/exec` の間） |
+
+Google 側で「Apps Script API」をオンにしておく（https://script.google.com/home/usersettings）。
+自動更新が使えないときは、手で全文を貼り直し「デプロイを管理 → 編集 → 新しいバージョン」で出し直す。
