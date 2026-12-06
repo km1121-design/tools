@@ -6,7 +6,8 @@
  *   店舗情報 … 店舗ごとの注意点とピン位置（全端末で共有）
  *
  * 使い方（はじめの1回）
- *   1. 保存先のスプレッドシートで「拡張機能 → Apps Script」を開き、この全文を貼って保存
+ *   1. Apps Script のプロジェクト（シートから作っても、単独で作ってもよい）に、この全文を貼って保存
+ *      保存先のシートは DEFAULT_SHEET_ID（またはスクリプト プロパティ SHEET_ID）で決まる
  *   2. 「プロジェクトの設定 → スクリプト プロパティ」に TOKEN ＝ 長くて推測できない合言葉 を足す
  *      （合言葉はコードに書かない。アプリの「シート連携」に同じものを入れる）
  *   3. 「デプロイ → 新しいデプロイ → 種類: ウェブアプリ」 実行ユーザー: 自分 ／ アクセスできるユーザー: 全員
@@ -14,7 +15,19 @@
  *   書き換えたら「デプロイを管理 → 編集 → バージョン: 新しいバージョン」で出し直す（URL は変わらない）
  */
 
-const SCRIPT_VERSION = 1;
+const SCRIPT_VERSION = 2;
+
+/**
+ * 保存先のスプレッドシート「海老徳 配送ルート（データ）」の ID。
+ * シートから作ったスクリプトでも、単独で作ったスクリプトでも、このシートに書く。
+ * 別のシートに変えるときは、スクリプト プロパティ SHEET_ID に ID を入れる（こちらが優先）。
+ */
+const DEFAULT_SHEET_ID = '1LEymtT8i9uA12iSpbNm0xHFGRNYEtlkk_p0BC62u4E4';
+
+function spreadsheet_() {
+  const id = String(PropertiesService.getScriptProperties().getProperty('SHEET_ID') || '').trim() || DEFAULT_SHEET_ID;
+  return SpreadsheetApp.openById(id);
+}
 
 const TABS = {
   records: {
@@ -41,7 +54,7 @@ function now_() {
 
 /** タブを取り出す（無ければ作り、見出しを書く）。 */
 function sheet_(def) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = spreadsheet_();
   let sh = ss.getSheetByName(def.name);
   if (!sh) sh = ss.insertSheet(def.name);
   if (sh.getLastRow() === 0) {
@@ -80,7 +93,11 @@ function upsert_(sh, width, records) {
 
 function doGet(e) {
   const p = (e && e.parameter) || {};
-  if (p.action !== 'stores') return json_({ ok: true, version: SCRIPT_VERSION, ready: token_() !== '' });
+  if (p.action !== 'stores') {
+    let sheet = '';
+    try { sheet = spreadsheet_().getName(); } catch (err) { sheet = ''; }
+    return json_({ ok: true, version: SCRIPT_VERSION, ready: token_() !== '' && sheet !== '', sheet: sheet });
+  }
   if (!token_() || p.token !== token_()) return json_({ ok: false, error: 'token' });
   return json_({ ok: true, stores: readStores_() });
 }
