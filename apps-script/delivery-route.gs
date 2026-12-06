@@ -18,7 +18,7 @@
  *   書き換えたら「デプロイを管理 → 編集 → バージョン: 新しいバージョン」で出し直す（URL は変わらない）
  */
 
-const SCRIPT_VERSION = 4;
+const SCRIPT_VERSION = 5;
 
 /**
  * 保存先のスプレッドシート「海老徳 配送ルート（データ）」の ID。
@@ -197,7 +197,8 @@ function saveDay_(body) {
   const keep = {};
   const recs = items.map(it => {
     const sid = storeId_(it.storeId);
-    const id = date + '_' + sid;
+    // 研修などで2台が同じ日に同じ店舗を回っても上書きしないよう、ドライバーごとに1行
+    const id = date + '_' + sid + '_' + device;
     keep[id] = true;
     const qty = Math.max(0, Math.min(999, Math.floor(Number(it.qty) || 0)));
     const money = it.collection == null ? '' : String(Math.max(0, Math.min(10000000, Math.floor(Number(it.collection) || 0))));
