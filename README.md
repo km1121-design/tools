@@ -36,7 +36,7 @@ cd dashboard && npm install && npm run dev
 履歴（配送記録）と、店舗ごとの注意点・ピン位置をスプレッドシート「海老徳 配送ルート（データ）」に保存する。
 スマホから Apps Script のウェブアプリを直接呼ぶ（サーバーは無い）。
 
-1. スプレッドシートで「拡張機能 → Apps Script」を開き、`apps-script/delivery-route.gs` の全文を貼って保存
+1. Apps Script のプロジェクト（シートの「拡張機能 → Apps Script」から作っても、script.google.com で単独で作ってもよい）に `apps-script/delivery-route.gs` の全文を貼って保存。保存先のシートは .gs の `DEFAULT_SHEET_ID`（スクリプト プロパティ `SHEET_ID` があればそちら）で開く
 2. 「プロジェクトの設定 → スクリプト プロパティ」に `TOKEN` ＝ 長い合言葉 を足す
 3. 「デプロイ → 新しいデプロイ → ウェブアプリ」（実行: 自分 ／ アクセス: 全員）→ URL（…/exec）を控える
 4. アプリの「報告 → シート連携」に URL・合言葉・名前を入れて「保存してつなぐ」（端末ごとに1回）
