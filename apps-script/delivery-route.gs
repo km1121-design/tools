@@ -15,7 +15,7 @@
  *   書き換えたら「デプロイを管理 → 編集 → バージョン: 新しいバージョン」で出し直す（URL は変わらない）
  */
 
-const SCRIPT_VERSION = 2;
+const SCRIPT_VERSION = 3;
 
 /**
  * 保存先のスプレッドシート「海老徳 配送ルート（データ）」の ID。
@@ -46,6 +46,19 @@ function token_() {
 
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/** シートに書く文字。= + - @ で始まると数式として動くので、先頭に ' を付けて文字のままにする。 */
+function text_(value, max) {
+  let t = String(value == null ? '' : value).slice(0, max || 200);
+  if (/^[=+\-@]/.test(t)) t = "'" + t;
+  return t;
+}
+
+/** 店舗IDは数字だけ（アプリの店舗）。 */
+function storeId_(value) {
+  const id = String(value == null ? '' : value).trim();
+  return /^\d{1,4}$/.test(id) ? id : '';
 }
 
 function now_() {
@@ -131,8 +144,11 @@ function doPost(e) {
 function saveDay_(body) {
   const date = String(body.date || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: 'date' };
-  const items = Array.isArray(body.items) ? body.items : [];
-  const device = String(body.device || '').slice(0, 40);
+  // 合言葉はアプリに組み込んでいて公開されているので、入力の形をここで確かめる
+  const day = new Date(date + 'T00:00:00+09:00');
+  if (isNaN(day) || Math.abs(Date.now() - day.getTime()) > 400 * 86400000) return { ok: false, error: 'date' };
+  const items = (Array.isArray(body.items) ? body.items : []).filter(it => it && storeId_(it.storeId)).slice(0, 100);
+  const device = text_(body.device, 40);
   const def = TABS.records;
   const width = def.header.length;
   const sh = sheet_(def);
@@ -140,12 +156,15 @@ function saveDay_(body) {
 
   const keep = {};
   const recs = items.map(it => {
-    const id = date + '_' + String(it.storeId);
+    const sid = storeId_(it.storeId);
+    const id = date + '_' + sid;
     keep[id] = true;
+    const qty = Math.max(0, Math.min(999, Math.floor(Number(it.qty) || 0)));
+    const money = it.collection == null ? '' : String(Math.max(0, Math.min(10000000, Math.floor(Number(it.collection) || 0))));
     return [
-      id, date, String(it.storeId), String(it.name || ''), String(Number(it.qty) || 0),
-      it.done ? '完了' : '未完', String(it.time || ''),
-      it.collection == null ? '' : String(Number(it.collection) || 0), device, at
+      id, date, sid, text_(it.name, 60), String(qty),
+      it.done ? '完了' : '未完', /^\d{1,2}:\d{2}$/.test(String(it.time || '')) ? String(it.time) : '',
+      money, device, at
     ];
   });
   upsert_(sh, width, recs);
@@ -161,7 +180,7 @@ function saveDay_(body) {
 
 /** 店舗の注意点・ピン位置を保存。送られてきた項目だけ書き換える。 */
 function saveStore_(body) {
-  const id = String(body.storeId || '');
+  const id = storeId_(body.storeId);
   if (!id) return { ok: false, error: 'storeId' };
   const def = TABS.stores;
   const width = def.header.length;
@@ -169,14 +188,18 @@ function saveStore_(body) {
   const current = rows_(sh, width).find(r => String(r[0]) === id) || [id, '', '', '', '', '', ''];
   const rec = current.slice();
   rec[0] = id;
-  rec[1] = String(body.name || rec[1] || '');
-  if ('note' in body) rec[2] = String(body.note || '').slice(0, 2000);
+  rec[1] = text_(body.name || rec[1] || '', 60);
+  if ('note' in body) rec[2] = text_(body.note, 2000);
   if ('pin' in body) {
     const pin = body.pin;
-    rec[3] = pin ? String(Number(pin.lat)) : '';
-    rec[4] = pin ? String(Number(pin.lng)) : '';
+    const lat = pin ? Number(pin.lat) : NaN;
+    const lng = pin ? Number(pin.lng) : NaN;
+    // 日本の範囲だけ受け付ける
+    const ok = lat > 20 && lat < 46 && lng > 122 && lng < 154;
+    rec[3] = ok ? String(lat) : '';
+    rec[4] = ok ? String(lng) : '';
   }
-  rec[5] = String(body.by || '').slice(0, 40);
+  rec[5] = text_(body.by, 40);
   rec[6] = now_();
   upsert_(sh, width, [rec]);
   return { ok: true, store: toStore_(rec) };

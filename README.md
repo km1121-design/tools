@@ -39,9 +39,11 @@ cd dashboard && npm install && npm run dev
 1. Apps Script のプロジェクト（シートの「拡張機能 → Apps Script」から作っても、script.google.com で単独で作ってもよい）に `apps-script/delivery-route.gs` の全文を貼って保存。保存先のシートは .gs の `DEFAULT_SHEET_ID`（スクリプト プロパティ `SHEET_ID` があればそちら）で開く
 2. 「プロジェクトの設定 → スクリプト プロパティ」に `TOKEN` ＝ 長い合言葉 を足す
 3. 「デプロイ → 新しいデプロイ → ウェブアプリ」（実行: 自分 ／ アクセス: 全員）→ URL（…/exec）を控える
-4. アプリの「報告 → シート連携」に URL・合言葉・名前を入れて「保存してつなぐ」（端末ごとに1回）
+4. URL を `delivery-route/index.html` の `BUILTIN_SYNC.url` に入れる（合言葉は `BUILTIN_SYNC.token` と同じものを TOKEN に）。
+   各スマホでは何も入れなくてよい（名前だけ「報告 → シート連携」で入れると記録に残る）
 
-URL と合言葉はアプリのコードに書かず、各端末にだけ保存する（このリポジトリは公開のため）。
+接続先と合言葉はアプリに組み込んでいる（各スマホで入力しないため）。このページは公開なので合言葉は荒らし除け程度で、
+シート側（.gs）で店舗ID・日付・数・ピンの範囲を確かめ、数式として動く文字は文字のまま書く。
 ### スクリプトの自動更新（GitHub Actions）
 
 `apps-script/` を変えて main に入ると、`.github/workflows/apps-script.yml` が clasp でスクリプトを書き換え、

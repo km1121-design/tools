@@ -350,11 +350,21 @@
         }
 
         // ===== シート連携（Googleスプレッドシートに履歴・注意点・ピンを保存） =====
-        // URL と合言葉はこの端末にだけ保存する（ページのコードには書かない）
+        // 接続先（Apps Script のウェブアプリ）と合言葉はアプリに組み込む（各スマホで入力しなくてよいように）。
+        // このページは公開されているので、合言葉は「荒らし除け」程度。シート側でも入力の形を確かめる
+        const BUILTIN_SYNC = {
+            url: '',
+            token: 'nSVmaJ-xmzzca-BvV5z7-4DB6Rq'
+        };
         const SYNC_KEY = 'delivery-route-sync-v1';
         const STORE_CACHE_KEY = 'delivery-route-stores-v1';
         let syncConfig = {};
         try { syncConfig = JSON.parse(localStorage.getItem(SYNC_KEY)) || {}; } catch (e) {}
+        syncConfig = {
+            url: syncConfig.url || BUILTIN_SYNC.url,
+            token: syncConfig.token || BUILTIN_SYNC.token,
+            name: syncConfig.name || ''
+        };
         let syncStatus = { state: 'idle', at: '', message: '' };
         let storeInfo = {}; // 店舗ID → { note, pin, by, at }（シートの「店舗情報」）
         try { storeInfo = JSON.parse(localStorage.getItem(STORE_CACHE_KEY)) || {}; } catch (e) {}
@@ -484,8 +494,9 @@
                 showToast('URL は https://script.google.com/ で始まるものを入れてください');
                 return;
             }
-            syncConfig = { url, token, name };
-            try { localStorage.setItem(SYNC_KEY, JSON.stringify(syncConfig)); } catch (e) {}
+            // 空欄は組み込みの接続先・合言葉を使う（端末には入力したものだけ残す）
+            try { localStorage.setItem(SYNC_KEY, JSON.stringify({ url, token, name })); } catch (e) {}
+            syncConfig = { url: url || BUILTIN_SYNC.url, token: token || BUILTIN_SYNC.token, name };
             if (!syncEnabled()) {
                 showToast('シート連携をオフにしました');
                 render();
@@ -1256,17 +1267,19 @@ ${hasCollection() ? `
 
                         <button onclick="openHistory()" class="w-full py-3 mb-4 rounded-xl bg-white text-gray-800 border border-gray-300 font-bold shadow-sm no-print">📅 過去の配送履歴を見る</button>
 
-                        <details class="bg-white rounded-xl shadow-sm p-4 mb-4 border border-gray-200 no-print" ${syncEnabled() && syncStatus.state !== 'error' ? '' : 'open'}>
+                        <details class="bg-white rounded-xl shadow-sm p-4 mb-4 border border-gray-200 no-print" ${syncEnabled() && syncStatus.state !== 'error' && syncConfig.name ? '' : 'open'}>
                             <summary class="text-sm font-bold text-gray-800">📊 シート連携（履歴・注意点・ピンを共有）</summary>
                             <p id="sync-status" class="text-xs mt-2">${syncStatusHTML()}</p>
-                            <label class="block text-xs font-bold text-gray-600 mt-3">ウェブアプリの URL</label>
-                            <input id="sync-url" type="url" value="${escapeHtml(syncConfig.url || '')}" placeholder="https://script.google.com/macros/s/…/exec" class="w-full mt-1 border border-gray-300 rounded-lg px-2 py-2 text-sm">
-                            <label class="block text-xs font-bold text-gray-600 mt-2">合言葉</label>
-                            <input id="sync-token" type="password" value="${escapeHtml(syncConfig.token || '')}" autocomplete="off" class="w-full mt-1 border border-gray-300 rounded-lg px-2 py-2 text-sm">
-                            <label class="block text-xs font-bold text-gray-600 mt-2">名前（記録に残ります）</label>
+                            <label class="block text-xs font-bold text-gray-600 mt-3">名前（記録に残ります）</label>
                             <input id="sync-name" type="text" value="${escapeHtml(syncConfig.name || '')}" placeholder="例：佐々木" class="w-full mt-1 border border-gray-300 rounded-lg px-2 py-2 text-sm">
+                            <details class="mt-3">
+                                <summary class="text-xs text-gray-500">接続先の変更（ふつうは触らない）</summary>
+                                <label class="block text-xs font-bold text-gray-600 mt-2">ウェブアプリの URL</label>
+                                <input id="sync-url" type="url" value="${escapeHtml(syncConfig.url === BUILTIN_SYNC.url ? '' : syncConfig.url)}" placeholder="空欄＝組み込みの接続先" class="w-full mt-1 border border-gray-300 rounded-lg px-2 py-2 text-sm">
+                                <label class="block text-xs font-bold text-gray-600 mt-2">合言葉</label>
+                                <input id="sync-token" type="password" value="${escapeHtml(syncConfig.token === BUILTIN_SYNC.token ? '' : syncConfig.token)}" placeholder="空欄＝組み込みの合言葉" autocomplete="off" class="w-full mt-1 border border-gray-300 rounded-lg px-2 py-2 text-sm">
+                            </details>
                             <button onclick="saveSyncSettings()" class="w-full mt-3 py-2.5 rounded-lg bg-blue-600 text-white font-bold text-sm">保存してつなぐ</button>
-                            <p class="text-[11px] text-gray-400 mt-2">URL と合言葉はこの端末にだけ保存されます。空にして保存すると連携をやめます。</p>
                         </details>
 
                         <div class="bg-white rounded-xl shadow-sm p-4 mb-4 border border-gray-200 no-print">
