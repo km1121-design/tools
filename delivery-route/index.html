@@ -98,6 +98,7 @@
             <input id="login-code" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="利用コード" class="w-full text-center text-2xl tracking-widest border-2 border-gray-300 rounded-xl px-3 py-3">
             <p id="login-msg" class="text-sm text-red-600 text-center min-h-[1.5em] mt-2"></p>
             <button id="login-btn" type="submit" class="w-full mt-2 py-3.5 rounded-xl bg-sky-700 text-white text-lg font-bold">はじめる</button>
+            <a href="manual.html" class="block text-center text-sm font-bold text-sky-700 underline mt-3">📖 使い方を見る</a>
         </form>
     </div>
     <div id="toast">コピーしました！LINE等に貼り付けてください。</div>
@@ -1180,6 +1181,7 @@
                     <main class="p-4">
                         ${rows}
                         <button onclick="openHistory()" class="w-full mt-4 py-2 text-sm text-gray-500 underline">過去の配送履歴を見る</button>
+                        <a href="manual.html" class="block w-full py-2 text-center text-sm text-gray-500 underline">📖 使い方を見る</a>
                     </main>
                     <div class="fixed bottom-0 inset-x-0 z-30 bg-white/95 border-t border-gray-200 shadow-[0_-4px_12px_rgba(0,0,0,0.08)]" style="padding-bottom:env(safe-area-inset-bottom,0px)">
                         <div class="max-w-md mx-auto p-3">
@@ -1584,6 +1586,7 @@ ${hasCollection() ? `
                         </div>
 
                         <button onclick="openHistory()" class="w-full py-3 mb-4 rounded-xl bg-white text-gray-800 border border-gray-300 font-bold shadow-sm no-print">📅 過去の配送履歴を見る</button>
+                        <a href="manual.html" class="block w-full py-3 mb-4 rounded-xl bg-white text-gray-800 border border-gray-300 font-bold shadow-sm no-print text-center">📖 使い方（ドライバー向けマニュアル）</a>
 
                         <p class="text-xs mb-1 no-print">📊 シート連携：<span id="sync-status">${syncStatusHTML()}</span></p>
                         ${currentUser ? `<p class="text-xs mb-4 no-print text-gray-500">👤 ${escapeHtml(currentUser.name)} さん ・ <button onclick="logout()" class="underline">ログアウト</button></p>` : '<div class="mb-4"></div>'}
