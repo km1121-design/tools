@@ -1,6 +1,6 @@
 {
-  "name": "配送ルート管理",
-  "short_name": "配送ルート",
+  "name": "海老徳 配送",
+  "short_name": "海老徳 配送",
   "description": "当日の配送ルート・納品完了・LINE報告",
   "lang": "ja",
   "start_url": "./",

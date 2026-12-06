@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>配送ルート管理</title>
+    <title>海老徳 配送</title>
     <!-- ホーム画面に追加してアプリとして使うための設定 -->
     <link rel="manifest" href="manifest.webmanifest">
     <meta name="theme-color" content="#0369a1">
@@ -11,7 +11,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-title" content="配送ルート">
+    <meta name="apple-mobile-web-app-title" content="海老徳 配送">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -76,7 +76,7 @@
     <div id="login" class="hidden fixed inset-0 z-50 bg-sky-800 flex items-center justify-center p-6">
         <form onsubmit="submitLogin(event)" class="bg-white w-full max-w-sm rounded-2xl shadow-xl p-6">
             <img src="icons/icon-192.png" alt="" class="w-16 h-16 rounded-2xl mx-auto mb-3">
-            <h2 class="text-xl font-bold text-center text-gray-900">配送ルート</h2>
+            <h2 class="text-xl font-bold text-center text-gray-900">海老徳 配送</h2>
             <p class="text-sm text-gray-600 text-center mt-1 mb-4">利用コードを入れてください（最初の1回だけ）</p>
             <input id="login-code" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="利用コード" class="w-full text-center text-2xl tracking-widest border-2 border-gray-300 rounded-xl px-3 py-3">
             <p id="login-msg" class="text-sm text-red-600 text-center min-h-[1.5em] mt-2"></p>
@@ -877,7 +877,7 @@
 
         window.copyDeparture = function(mode) {
             const today = new Date().toLocaleDateString('ja-JP');
-            let text = `【出発報告】${today}\n\n`;
+            let text = `【海老徳出発報告】${today}\n\n`;
             let order = 1;
             let activeCount = 0;
             let totalB = 0;
