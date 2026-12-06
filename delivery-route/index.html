@@ -358,13 +358,24 @@
         };
         const SYNC_KEY = 'delivery-route-sync-v1';
         const STORE_CACHE_KEY = 'delivery-route-stores-v1';
-        let syncConfig = {};
-        try { syncConfig = JSON.parse(localStorage.getItem(SYNC_KEY)) || {}; } catch (e) {}
-        syncConfig = {
-            url: syncConfig.url || BUILTIN_SYNC.url,
-            token: syncConfig.token || BUILTIN_SYNC.token,
-            name: syncConfig.name || ''
-        };
+        // スマホでの設定は無し。記録の「端末」には、スマホごとに自動で決めた名前を入れる
+        // （以前の版で名前を入れたスマホは、その名前をそのまま使う）
+        const DEVICE_KEY = 'delivery-route-device-v1';
+        function deviceLabel() {
+            try {
+                const old = JSON.parse(localStorage.getItem(SYNC_KEY) || '{}');
+                if (old.name) return old.name;
+                let id = localStorage.getItem(DEVICE_KEY);
+                if (!id) {
+                    id = 'スマホ-' + Math.random().toString(36).slice(2, 6).toUpperCase();
+                    localStorage.setItem(DEVICE_KEY, id);
+                }
+                return id;
+            } catch (e) {
+                return 'スマホ';
+            }
+        }
+        const syncConfig = { url: BUILTIN_SYNC.url, token: BUILTIN_SYNC.token, name: deviceLabel() };
         let syncStatus = { state: 'idle', at: '', message: '' };
         let storeInfo = {}; // 店舗ID → { note, pin, by, at }（シートの「店舗情報」）
         try { storeInfo = JSON.parse(localStorage.getItem(STORE_CACHE_KEY)) || {}; } catch (e) {}
@@ -407,11 +418,11 @@
         }
 
         function syncStatusHTML() {
-            if (!syncEnabled()) return '<span class="text-gray-400">シート連携：未設定</span>';
+            if (!syncEnabled()) return '<span class="text-gray-400">未設定</span>';
             if (syncStatus.state === 'ok') return `<span class="text-green-600">✓ シートに保存済み（${syncStatus.at}）</span>`;
             if (syncStatus.state === 'sending') return '<span class="text-gray-500">シートに送信中…</span>';
             if (syncStatus.state === 'error') return `<span class="text-red-600">⚠ シートに送れていません（${escapeHtml(syncStatus.message)}）</span>`;
-            return '<span class="text-gray-400">シート連携：設定済み</span>';
+            return '<span class="text-gray-400">つながっています</span>';
         }
 
         // 変更から少し待ってから、その日の記録をまとめて送る（何度送っても行は増えない）
@@ -484,29 +495,6 @@
             saveStoreToSheet(id, { note: text.trim() }).then(render);
             render();
             if (!syncEnabled()) showToast('この端末にだけ保存しました（シート連携を設定すると全員に共有されます）');
-        };
-
-        window.saveSyncSettings = async function() {
-            const url = document.getElementById('sync-url').value.trim();
-            const token = document.getElementById('sync-token').value.trim();
-            const name = document.getElementById('sync-name').value.trim();
-            if (url && !/^https:\/\/script\.google\.com\//.test(url)) {
-                showToast('URL は https://script.google.com/ で始まるものを入れてください');
-                return;
-            }
-            // 空欄は組み込みの接続先・合言葉を使う（端末には入力したものだけ残す）
-            try { localStorage.setItem(SYNC_KEY, JSON.stringify({ url, token, name })); } catch (e) {}
-            syncConfig = { url: url || BUILTIN_SYNC.url, token: token || BUILTIN_SYNC.token, name };
-            if (!syncEnabled()) {
-                showToast('シート連携をオフにしました');
-                render();
-                return;
-            }
-            showToast('接続を確認しています…');
-            await loadStoreInfo();
-            const ok = await syncDay(dateKey(), (loadHistory()[dateKey()] || { items: [] }).items);
-            showToast(ok ? 'シートにつながりました' : 'つながりませんでした：' + syncStatus.message);
-            render();
         };
 
         // 端末に残っている過去の履歴を、まとめてシートへ送る
@@ -1267,29 +1255,16 @@ ${hasCollection() ? `
 
                         <button onclick="openHistory()" class="w-full py-3 mb-4 rounded-xl bg-white text-gray-800 border border-gray-300 font-bold shadow-sm no-print">📅 過去の配送履歴を見る</button>
 
-                        <details class="bg-white rounded-xl shadow-sm p-4 mb-4 border border-gray-200 no-print" ${syncEnabled() && syncStatus.state !== 'error' && syncConfig.name ? '' : 'open'}>
-                            <summary class="text-sm font-bold text-gray-800">📊 シート連携（履歴・注意点・ピンを共有）</summary>
-                            <p id="sync-status" class="text-xs mt-2">${syncStatusHTML()}</p>
-                            <label class="block text-xs font-bold text-gray-600 mt-3">名前（記録に残ります）</label>
-                            <input id="sync-name" type="text" value="${escapeHtml(syncConfig.name || '')}" placeholder="例：佐々木" class="w-full mt-1 border border-gray-300 rounded-lg px-2 py-2 text-sm">
-                            <details class="mt-3">
-                                <summary class="text-xs text-gray-500">接続先の変更（ふつうは触らない）</summary>
-                                <label class="block text-xs font-bold text-gray-600 mt-2">ウェブアプリの URL</label>
-                                <input id="sync-url" type="url" value="${escapeHtml(syncConfig.url === BUILTIN_SYNC.url ? '' : syncConfig.url)}" placeholder="空欄＝組み込みの接続先" class="w-full mt-1 border border-gray-300 rounded-lg px-2 py-2 text-sm">
-                                <label class="block text-xs font-bold text-gray-600 mt-2">合言葉</label>
-                                <input id="sync-token" type="password" value="${escapeHtml(syncConfig.token === BUILTIN_SYNC.token ? '' : syncConfig.token)}" placeholder="空欄＝組み込みの合言葉" autocomplete="off" class="w-full mt-1 border border-gray-300 rounded-lg px-2 py-2 text-sm">
-                            </details>
-                            <button onclick="saveSyncSettings()" class="w-full mt-3 py-2.5 rounded-lg bg-blue-600 text-white font-bold text-sm">保存してつなぐ</button>
-                        </details>
+                        <p class="text-xs mb-4 no-print">📊 シート連携：<span id="sync-status">${syncStatusHTML()}</span></p>
 
-                        <div class="bg-white rounded-xl shadow-sm p-4 mb-4 border border-gray-200 no-print">
+                        ${syncEnabled() ? '' : `                        <div class="bg-white rounded-xl shadow-sm p-4 mb-4 border border-gray-200 no-print">
                             <h3 class="text-sm font-bold text-gray-800 mb-1">📌 ピン位置を他の端末と共有</h3>
                             <p class="text-xs text-gray-500 mb-3">「コピー」した文字をLINE等で送り、別の端末で「読み込む」に貼り付けてください。</p>
                             <div class="grid grid-cols-2 gap-2">
                                 <button onclick="exportPins()" class="py-2.5 rounded-lg bg-orange-50 text-orange-700 border border-orange-200 font-bold text-sm">ピンをコピー</button>
                                 <button onclick="importPins()" class="py-2.5 rounded-lg bg-white text-gray-700 border border-gray-300 font-bold text-sm">ピンを読み込む</button>
                             </div>
-                        </div>
+                        </div>`}
 
                         <button onclick="resetToday()" class="w-full py-3 rounded-xl bg-white text-red-600 border border-red-200 font-bold shadow-sm no-print">
                             本日の記録をリセット
