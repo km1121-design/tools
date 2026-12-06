@@ -72,6 +72,17 @@
             </div>
         </div>
     </div>
+    <!-- 利用コードの入力（最初の1回だけ） -->
+    <div id="login" class="hidden fixed inset-0 z-50 bg-sky-800 flex items-center justify-center p-6">
+        <form onsubmit="submitLogin(event)" class="bg-white w-full max-w-sm rounded-2xl shadow-xl p-6">
+            <img src="icons/icon-192.png" alt="" class="w-16 h-16 rounded-2xl mx-auto mb-3">
+            <h2 class="text-xl font-bold text-center text-gray-900">配送ルート</h2>
+            <p class="text-sm text-gray-600 text-center mt-1 mb-4">利用コードを入れてください（最初の1回だけ）</p>
+            <input id="login-code" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="利用コード" class="w-full text-center text-2xl tracking-widest border-2 border-gray-300 rounded-xl px-3 py-3">
+            <p id="login-msg" class="text-sm text-red-600 text-center min-h-[1.5em] mt-2"></p>
+            <button id="login-btn" type="submit" class="w-full mt-2 py-3.5 rounded-xl bg-sky-700 text-white text-lg font-bold">はじめる</button>
+        </form>
+    </div>
     <div id="toast">コピーしました！LINE等に貼り付けてください。</div>
 
     <script>
@@ -376,6 +387,65 @@
             }
         }
         const syncConfig = { url: BUILTIN_SYNC.url, token: BUILTIN_SYNC.token, name: deviceLabel() };
+
+        // 利用コード（縁アプリ・SBS配送ツールと同じ）。最初に1回入れると、このスマホに覚えておく。
+        // 名前はシートの「利用者」タブから決まる
+        const USER_KEY = 'delivery-route-user-v1';
+        let currentUser = null;
+        try { currentUser = JSON.parse(localStorage.getItem(USER_KEY)) || null; } catch (e) {}
+        if (currentUser && currentUser.name) syncConfig.name = currentUser.name;
+        let loginSupported = true; // シートのスクリプトが古い（利用コード未対応）ときは false
+
+        function needLogin() {
+            return syncEnabled() && loginSupported && !(currentUser && currentUser.code);
+        }
+
+        function showLogin(message) {
+            const el = document.getElementById('login');
+            if (!el) return;
+            document.getElementById('login-msg').innerText = message || '';
+            el.classList.remove('hidden');
+            setTimeout(() => { const i = document.getElementById('login-code'); if (i) i.focus(); }, 50);
+        }
+
+        window.submitLogin = async function(event) {
+            if (event) event.preventDefault();
+            const code = document.getElementById('login-code').value.trim();
+            if (!code) return;
+            const btn = document.getElementById('login-btn');
+            btn.disabled = true;
+            document.getElementById('login-msg').innerText = '確認しています…';
+            try {
+                const data = await callSheet({ action: 'login', code });
+                currentUser = { code, name: data.user };
+                try { localStorage.setItem(USER_KEY, JSON.stringify(currentUser)); } catch (e) {}
+                syncConfig.name = data.user;
+                document.getElementById('login').classList.add('hidden');
+                showToast(`${data.user} さんでログインしました`);
+                render();
+                loadStoreInfo();
+                scheduleSync();
+            } catch (e) {
+                if (e.code === 'action') {
+                    // シートのスクリプトがまだ古い版。利用コードなしで使う
+                    loginSupported = false;
+                    document.getElementById('login').classList.add('hidden');
+                } else {
+                    document.getElementById('login-msg').innerText = e.message;
+                }
+            } finally {
+                btn.disabled = false;
+            }
+        };
+
+        window.logout = function() {
+            if (!confirm('このスマホからログアウトしますか？（次に開くとき利用コードが要ります）')) return;
+            currentUser = null;
+            try { localStorage.removeItem(USER_KEY); } catch (e) {}
+            syncConfig.name = deviceLabel();
+            render();
+            showLogin('');
+        };
         let syncStatus = { state: 'idle', at: '', message: '' };
         let storeInfo = {}; // 店舗ID → { note, pin, by, at }（シートの「店舗情報」）
         try { storeInfo = JSON.parse(localStorage.getItem(STORE_CACHE_KEY)) || {}; } catch (e) {}
@@ -399,7 +469,7 @@
                 res = await fetch(syncConfig.url, {
                     method: 'POST',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify(Object.assign({}, body, { token: syncConfig.token })),
+                    body: JSON.stringify(Object.assign({ code: currentUser ? currentUser.code : '' }, body, { token: syncConfig.token })),
                     redirect: 'follow'
                 });
             } catch (e) {
@@ -407,7 +477,23 @@
             }
             const data = await res.json().catch(() => null);
             if (!data) throw new Error('シートから正しい返事がありません（デプロイの公開設定が「全員」か確認してください）');
-            if (!data.ok) throw new Error(data.error === 'token' ? '合言葉が一致しません' : 'シートでエラー：' + data.error);
+            if (!data.ok) {
+                let message = 'シートでエラー：' + data.error;
+                if (data.error === 'token') message = '合言葉が一致しません';
+                if (data.error === 'user') {
+                    message = 'この利用コードは使えません。番号を確かめてください';
+                    // ログイン中に使えなくなった（停止された等）ときは、入れ直してもらう
+                    if (body.action !== 'login' && currentUser) {
+                        currentUser = null;
+                        try { localStorage.removeItem(USER_KEY); } catch (e) {}
+                        showLogin('利用コードが使えなくなりました。入れ直してください');
+                    }
+                }
+                if (data.error === 'action' && body.action === 'login') loginSupported = false;
+                const err = new Error(message);
+                err.code = data.error;
+                throw err;
+            }
             return data;
         }
 
@@ -428,7 +514,7 @@
         // 変更から少し待ってから、その日の記録をまとめて送る（何度送っても行は増えない）
         let syncTimer = null;
         function scheduleSync() {
-            if (!syncEnabled()) return;
+            if (!syncEnabled() || needLogin()) return;
             clearTimeout(syncTimer);
             syncTimer = setTimeout(syncToday, 2500);
         }
@@ -628,7 +714,11 @@
         function init() {
             loadState();
             render();
-            loadStoreInfo();
+            if (needLogin()) {
+                showLogin('');
+            } else {
+                loadStoreInfo();
+            }
         }
 
         // アクション関数
@@ -1255,7 +1345,8 @@ ${hasCollection() ? `
 
                         <button onclick="openHistory()" class="w-full py-3 mb-4 rounded-xl bg-white text-gray-800 border border-gray-300 font-bold shadow-sm no-print">📅 過去の配送履歴を見る</button>
 
-                        <p class="text-xs mb-4 no-print">📊 シート連携：<span id="sync-status">${syncStatusHTML()}</span></p>
+                        <p class="text-xs mb-1 no-print">📊 シート連携：<span id="sync-status">${syncStatusHTML()}</span></p>
+                        ${currentUser ? `<p class="text-xs mb-4 no-print text-gray-500">👤 ${escapeHtml(currentUser.name)} さん ・ <button onclick="logout()" class="underline">ログアウト</button></p>` : '<div class="mb-4"></div>'}
 
                         ${syncEnabled() ? '' : `                        <div class="bg-white rounded-xl shadow-sm p-4 mb-4 border border-gray-200 no-print">
                             <h3 class="text-sm font-bold text-gray-800 mb-1">📌 ピン位置を他の端末と共有</h3>

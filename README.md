@@ -48,13 +48,14 @@ cd dashboard && npm install && npm run dev
 
 `apps-script/` を変えて main に入ると、`.github/workflows/apps-script.yml` が clasp でスクリプトを書き換え、
 同じデプロイを新しいバージョンで出し直す（URL は変わらない）。縁アプリ（Vegetable-tool）と同じ仕組み。
-GitHub の Settings → Secrets and variables → Actions に次の3つを入れると動く（未設定のあいだは飛ばす）。
+スクリプト ID・デプロイ ID はワークフローに書いてある。GitHub の Settings → Secrets and variables → Actions に
+`CLASPRC_JSON`（`npx @google/clasp@2.4.2 login` で作られた `~/.clasprc.json` の中身。縁アプリと同じ Google アカウントなら同じもの）
+を1つ入れると動く（未設定のあいだは飛ばす）。
 
-| シークレット | 中身 |
-| --- | --- |
-| `CLASPRC_JSON` | `npx @google/clasp@2.4.2 login` で作られた `~/.clasprc.json` の中身（縁アプリと同じ Google アカウントなら同じもの） |
-| `APPS_SCRIPT_ID` | Apps Script の「プロジェクトの設定」にあるスクリプト ID |
-| `APPS_SCRIPT_DEPLOYMENT_ID` | 「デプロイを管理」にあるデプロイ ID（ウェブアプリの URL の `/s/` と `/exec` の間） |
+### 利用コード
+
+シートの「利用者」タブに 名前 / 利用コード / 有効（空欄で有効、止めるときは「停止」）を書く。
+アプリは最初の1回だけ利用コードを聞き、記録の「端末」と注意点の「更新者」に名簿の名前が入る（縁アプリ・SBS配送ツールと同じ）。
 
 Google 側で「Apps Script API」をオンにしておく（https://script.google.com/home/usersettings）。
 自動更新が使えないときは、手で全文を貼り直し「デプロイを管理 → 編集 → 新しいバージョン」で出し直す。
