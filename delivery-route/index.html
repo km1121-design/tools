@@ -1170,18 +1170,18 @@
             return `
                 <div class="max-w-md mx-auto min-h-screen pb-32">
                     <header class="bg-sky-700 text-white p-4 sticky top-0 z-10 shadow-lg">
-                        <div class="flex justify-between items-center gap-3">
-                            <div class="min-w-0">
-                                <h1 class="text-xl font-bold tracking-wide">今日の配送準備</h1>
-                                <p class="text-xs text-sky-100 mt-0.5">${todayKey()} ・ ✓配送先 → 箱数 → 集金額 → 下の緑のボタン</p>
+                        <div class="flex justify-between items-center gap-1.5">
+                            <h1 class="text-lg font-bold tracking-wide whitespace-nowrap">今日の配送準備</h1>
+                            <div class="flex gap-1.5 shrink-0">
+                                <button onclick="toggleEdit()" class="px-2.5 py-1.5 text-sm whitespace-nowrap rounded-lg font-bold bg-sky-600 border border-sky-500">順序変更</button>
+                                <a href="manual.html" class="px-2.5 py-1.5 text-sm whitespace-nowrap bg-white text-sky-700 rounded-lg font-bold shadow-sm">📖 使い方</a>
                             </div>
-                            <button onclick="toggleEdit()" class="shrink-0 px-3 py-1.5 text-sm whitespace-nowrap rounded-lg font-bold bg-sky-600 border border-sky-500">順序変更</button>
                         </div>
+                        <p class="text-xs text-sky-100 mt-1">${todayKey()} ・ ✓配送先 → 箱数 → 集金額 → 下の緑のボタン</p>
                     </header>
                     <main class="p-4">
                         ${rows}
                         <button onclick="openHistory()" class="w-full mt-4 py-2 text-sm text-gray-500 underline">過去の配送履歴を見る</button>
-                        <a href="manual.html" class="block w-full py-2 text-center text-sm text-gray-500 underline">📖 使い方を見る</a>
                     </main>
                     <div class="fixed bottom-0 inset-x-0 z-30 bg-white/95 border-t border-gray-200 shadow-[0_-4px_12px_rgba(0,0,0,0.08)]" style="padding-bottom:env(safe-area-inset-bottom,0px)">
                         <div class="max-w-md mx-auto p-3">
