@@ -5,6 +5,9 @@
  *   配送記録 … 1日×1店舗＝1行（行ID＝日付_店舗ID で上書きするので、何度送っても行は増えない）
  *   店舗情報 … 店舗ごとの注意点とピン位置（全端末で共有）
  *
+ * 利用コード：「利用者」タブに 名前 / 利用コード / 有効（空欄で有効。止めるときは「停止」）を書く。
+ *   アプリは最初に利用コードを聞き、以後は記録・注意点に名簿の名前が入る。
+ *
  * 使い方（はじめの1回）
  *   1. Apps Script のプロジェクト（シートから作っても、単独で作ってもよい）に、この全文を貼って保存
  *      保存先のシートは DEFAULT_SHEET_ID（またはスクリプト プロパティ SHEET_ID）で決まる
@@ -15,7 +18,7 @@
  *   書き換えたら「デプロイを管理 → 編集 → バージョン: 新しいバージョン」で出し直す（URL は変わらない）
  */
 
-const SCRIPT_VERSION = 3;
+const SCRIPT_VERSION = 4;
 
 /**
  * 保存先のスプレッドシート「海老徳 配送ルート（データ）」の ID。
@@ -30,6 +33,11 @@ function spreadsheet_() {
 }
 
 const TABS = {
+  // 利用コードの名簿（縁アプリ・SBS配送ツールと同じ形）。この表は読み書きの API からは見えない
+  users: {
+    name: '利用者',
+    header: ['名前', '利用コード', '有効', '区分', 'メモ']
+  },
   records: {
     name: '配送記録',
     header: ['行ID', '日付', '店舗ID', '店舗', '箱数', '状態', '完了時刻', '集金額', '端末', '更新日時']
@@ -46,6 +54,33 @@ function token_() {
 
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/** 「有効」列で停止を意味する値。空欄は有効。 */
+const DISABLED_VALUES = ['false', '×', '✕', 'x', '停止', '無効', '0', 'いいえ', 'no', 'off'];
+
+/** コードの表記ゆれ（全角・空白・ハイフン）を吸収する。 */
+function normalizeCode_(code) {
+  return String(code == null ? '' : code)
+    .replace(/[０-９Ａ-Ｚａ-ｚ]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/[\s　-]/g, '')
+    .trim();
+}
+
+/** 利用コードが有効なら {name}、無効なら null。呼び出しのたびに名簿を見るので、止めればすぐ使えなくなる。 */
+function userOf_(code) {
+  const wanted = normalizeCode_(code);
+  if (!wanted) return null;
+  const def = TABS.users;
+  const rows = rows_(sheet_(def), def.header.length);
+  for (let i = 0; i < rows.length; i++) {
+    const name = String(rows[i][0] || '').trim();
+    if (normalizeCode_(rows[i][1]) !== wanted) continue;
+    const enabled = rows[i][2] !== false && DISABLED_VALUES.indexOf(String(rows[i][2]).trim().toLowerCase()) < 0;
+    if (!name || !enabled) return null;
+    return { name: name };
+  }
+  return null;
 }
 
 /** シートに書く文字。= + - @ で始まると数式として動くので、先頭に ' を付けて文字のままにする。 */
@@ -112,6 +147,7 @@ function doGet(e) {
     return json_({ ok: true, version: SCRIPT_VERSION, ready: token_() !== '' && sheet !== '', sheet: sheet });
   }
   if (!token_() || p.token !== token_()) return json_({ ok: false, error: 'token' });
+  if (!userOf_(p.code)) return json_({ ok: false, error: 'user' });
   return json_({ ok: true, stores: readStores_() });
 }
 
@@ -127,9 +163,13 @@ function doPost(e) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
+    // 利用コードで本人を確かめる。記録の「端末」・注意点の「更新者」は名簿の名前にする
+    const user = userOf_(body.code);
+    if (!user) return json_({ ok: false, error: 'user' });
     switch (body.action) {
-      case 'saveDay': return json_(saveDay_(body));
-      case 'saveStore': return json_(saveStore_(body));
+      case 'login': return json_({ ok: true, user: user.name });
+      case 'saveDay': return json_(saveDay_(Object.assign({}, body, { device: user.name })));
+      case 'saveStore': return json_(saveStore_(Object.assign({}, body, { by: user.name })));
       case 'stores': return json_({ ok: true, stores: readStores_() });
       default: return json_({ ok: false, error: 'action' });
     }
