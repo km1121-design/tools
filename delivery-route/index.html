@@ -891,7 +891,7 @@
                 }
             });
             text += `\n配送予定件数: ${activeCount}件\n総予定箱数: ${totalB} 箱\n${hasCollection() ? `集金予定合計: ${yen(collectionTotal())}\n` : ''}\n出発します。よろしくお願いします。`;
-            deliver(text, mode);
+            return deliver(text, mode);
         };
 
         window.copyCompletion = function(mode) {
@@ -926,16 +926,15 @@
             }
 
             text += `\nお疲れ様でした。`;
-            deliver(text, mode);
+            return deliver(text, mode);
         };
 
         // 'line' ならLINEアプリを開いて送り先を選ぶ画面へ。それ以外はコピー
+        // 送れたら true、共有メニューを閉じただけなら false を返す（Promise）
         function deliver(text, mode) {
-            if (mode === 'line') {
-                openLine(text);
-            } else {
-                executeCopy(text);
-            }
+            if (mode === 'line') return openLine(text);
+            executeCopy(text);
+            return Promise.resolve(true);
         }
 
         // スマホの共有メニュー（navigator.share）でLINEへ送る。
@@ -944,13 +943,14 @@
         function openLine(text) {
             const lineUrl = 'https://line.me/R/share?text=' + encodeURIComponent(text);
             if (navigator.share) {
-                navigator.share({ text }).catch(err => {
-                    if (err && err.name === 'AbortError') return; // 共有メニューを閉じただけ
+                return navigator.share({ text }).then(() => true).catch(err => {
+                    if (err && err.name === 'AbortError') return false; // 共有メニューを閉じただけ
                     window.location.href = lineUrl;
+                    return true;
                 });
-            } else {
-                window.location.href = lineUrl;
             }
+            window.location.href = lineUrl;
+            return Promise.resolve(true);
         }
 
         function executeCopy(text) {
@@ -1013,14 +1013,17 @@
             showSkipped = false;
             render();
             window.scrollTo(0, 0);
+            sendDeparture();
         };
 
-        // 出発報告（LINE）。送ったら上の案内を消す
+        // 出発報告（LINE）。送れたら上の案内を消す。共有メニューを閉じたときは案内を残して送り直せるように
         window.sendDeparture = function() {
-            departureSent = true;
-            saveState();
-            render();
-            copyDeparture('line');
+            copyDeparture('line').then(ok => {
+                if (!ok) return;
+                departureSent = true;
+                saveState();
+                render();
+            });
         };
 
         window.backToPrep = function() {
@@ -1070,7 +1073,7 @@
                         <div class="flex justify-between items-center gap-3">
                             <div class="min-w-0">
                                 <h1 class="text-xl font-bold tracking-wide">今日の配送準備</h1>
-                                <p class="text-xs text-sky-100 mt-0.5">${todayKey()} ・ 配送する店舗にチェック → 箱数 → 集金額</p>
+                                <p class="text-xs text-sky-100 mt-0.5">${todayKey()} ・ ✓配送先 → 箱数 → 集金額 → 下の緑のボタン</p>
                             </div>
                             <button onclick="toggleEdit()" class="shrink-0 px-3 py-1.5 text-sm whitespace-nowrap rounded-lg font-bold bg-sky-600 border border-sky-500">順序変更</button>
                         </div>
@@ -1082,7 +1085,7 @@
                     <div class="fixed bottom-0 inset-x-0 z-30 bg-white/95 border-t border-gray-200 shadow-[0_-4px_12px_rgba(0,0,0,0.08)]" style="padding-bottom:env(safe-area-inset-bottom,0px)">
                         <div class="max-w-md mx-auto p-3">
                             <p class="text-center text-sm text-gray-600 mb-2"><b class="text-gray-900 text-base">${items.length}</b> 店舗 ・ <b class="text-gray-900 text-base">${boxes}</b> 箱</p>
-                            <button onclick="startDelivery()" class="w-full py-4 rounded-2xl text-lg font-bold shadow ${items.length ? 'bg-sky-700 text-white' : 'bg-gray-200 text-gray-500'}">この内容で配送先を決定 →</button>
+                            <button onclick="startDelivery()" class="w-full py-4 rounded-2xl text-lg font-bold shadow ${items.length ? 'bg-[#06C755] text-white' : 'bg-gray-200 text-gray-500'}">配送先を決定してLINEで出発報告</button>
                         </div>
                     </div>
                 </div>`;
@@ -1134,7 +1137,7 @@
                 if (!departureSent) {
                     html += `
                         <div class="bg-green-50 border-2 border-green-500 rounded-2xl p-4 mb-4 text-center">
-                            <p class="font-bold text-green-900">配送先を決定しました（${activeCount}店舗・${totalB}箱）</p>
+                            <p class="font-bold text-green-900">出発報告がまだ送れていません（${activeCount}店舗・${totalB}箱）</p>
                             <button onclick="sendDeparture()" class="w-full mt-3 py-4 rounded-2xl bg-[#06C755] text-white text-lg font-bold shadow">出発報告をLINEで送る</button>
                             <button onclick="backToPrep()" class="mt-2 text-sm font-bold text-sky-700 underline">配送先・箱数を直す</button>
                         </div>
