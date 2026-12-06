@@ -127,6 +127,9 @@
         let showHistory = false;
         let historyDate = null; // 履歴で詳細を開いている日
         let showSkipped = false;
+        // 1日の流れ：'prep'＝配送先と箱数を決める準備、'run'＝配送中（出発報告のあと）
+        let dayPhase = 'prep';
+        let departureSent = false; // 今日の出発報告を送ったか
         let selected = new Set(); // まとめて完了するためにチェックした店舗
 
         // 保存（このデバイスのブラウザに保存。日付が変わったら箱数・状況はリセット、順序は引き継ぐ）
@@ -143,6 +146,8 @@
                 localStorage.setItem(STORAGE_KEY, JSON.stringify({
                     date: todayKey(),
                     orderVersion: ORDER_VERSION,
+                    dayPhase,
+                    departureSent,
                     order: routeList.map(item => item.id),
                     quantities,
                     itemStatuses,
@@ -336,6 +341,9 @@
                 collections = saved.collections || {};
                 received = saved.received || {};
                 completedAt = saved.completedAt || {};
+                // 以前の版で配送を始めていた日は、配送中から続ける
+                dayPhase = saved.dayPhase || (Object.keys(itemStatuses).length || Object.values(quantities).some(q => q > 0) ? 'run' : 'prep');
+                departureSent = saved.departureSent != null ? saved.departureSent : dayPhase === 'run';
             }
         }
 
@@ -346,6 +354,9 @@
             collections = {};
             received = {};
             completedAt = {};
+            dayPhase = 'prep';
+            departureSent = false;
+            showReport = false;
             render();
             showToast('リセットしました');
         };
@@ -979,7 +990,106 @@
             }
         }
 
+        // ===== 準備（配送先・箱数・集金額を決める） =====
+        window.prepToggle = function(id) {
+            quantities[id] = qtyOf(id) > 0 ? 0 : 1;
+            if (quantities[id] === 0) { delete collections[id]; delete itemStatuses[id]; }
+            render();
+        };
+
+        window.prepQty = function(id, delta) {
+            quantities[id] = Math.max(0, qtyOf(id) + delta);
+            render();
+        };
+
+        // 配送先を決定して、出発報告をLINEで送る
+        window.startDelivery = function() {
+            const items = routeList.filter(isDelivering);
+            if (!items.length) {
+                showToast('配送する店舗にチェックを入れてください');
+                return;
+            }
+            dayPhase = 'run';
+            showSkipped = false;
+            render();
+            window.scrollTo(0, 0);
+        };
+
+        // 出発報告（LINE）。送ったら上の案内を消す
+        window.sendDeparture = function() {
+            departureSent = true;
+            saveState();
+            render();
+            copyDeparture('line');
+        };
+
+        window.backToPrep = function() {
+            if (!confirm('配送先・箱数を直しますか？（完了にした店舗はそのまま残ります）')) return;
+            dayPhase = 'prep';
+            render();
+            window.scrollTo(0, 0);
+        };
+
+        function renderPrepHTML() {
+            const items = routeList.filter(isDelivering);
+            const boxes = items.reduce((sum, item) => sum + qtyOf(item.id), 0);
+            const rows = routeList.map((item, index) => {
+                const q = qtyOf(item.id);
+                const on = q > 0;
+                return `
+                    <div class="rounded-xl mb-2 border-2 ${on ? 'bg-white border-sky-600' : 'bg-gray-50 border-gray-200'}">
+                        <div class="flex items-center gap-3 p-3">
+                            <button onclick="prepToggle(${item.id})" aria-pressed="${on}" class="w-9 h-9 shrink-0 rounded-lg border-2 flex items-center justify-center ${on ? 'bg-sky-600 border-sky-600 text-white' : 'bg-white border-gray-300 text-transparent'}">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                            </button>
+                            <button onclick="prepToggle(${item.id})" class="flex-1 min-w-0 text-left">
+                                <span class="block font-bold truncate ${on ? 'text-gray-900' : 'text-gray-500'}"><span class="text-xs text-gray-400 mr-1">${index + 1}</span>${item.name}</span>
+                                <span class="block text-xs text-gray-500">${item.frequency ? '頻度 ' + item.frequency : ''}${item.payment ? ' ・ 💴集金あり' : ''}${item.timeLimit ? ' ・ ⏰' + item.timeLimit : ''}</span>
+                            </button>
+                            ${on ? `
+                            <div class="flex items-center gap-2 shrink-0">
+                                <button onclick="prepQty(${item.id}, -1)" class="w-9 h-9 rounded-full bg-white border border-gray-300 text-gray-600 text-lg">-</button>
+                                <span class="w-7 text-center text-xl font-bold tabular-nums">${q}</span>
+                                <button onclick="prepQty(${item.id}, 1)" class="w-9 h-9 rounded-full bg-sky-600 text-white text-lg">+</button>
+                            </div>` : ''}
+                        </div>
+                        ${on && item.payment ? `
+                        <label class="flex items-center justify-between gap-2 px-3 pb-3 -mt-1">
+                            <span class="text-sm font-bold text-red-700">💴 集金額</span>
+                            <span class="flex items-center gap-1 font-bold">¥<input type="text" inputmode="numeric" pattern="[0-9]*" placeholder="0"
+                                value="${collections[item.id] ? collections[item.id].toLocaleString('ja-JP') : ''}"
+                                oninput="inputCollection(${item.id}, this.value)"
+                                class="w-28 text-right border border-red-300 rounded-lg px-2 py-1.5 tabular-nums"></span>
+                        </label>` : ''}
+                    </div>`;
+            }).join('');
+
+            return `
+                <div class="max-w-md mx-auto min-h-screen pb-32">
+                    <header class="bg-sky-700 text-white p-4 sticky top-0 z-10 shadow-lg">
+                        <div class="flex justify-between items-center gap-3">
+                            <div class="min-w-0">
+                                <h1 class="text-xl font-bold tracking-wide">今日の配送準備</h1>
+                                <p class="text-xs text-sky-100 mt-0.5">${todayKey()} ・ 配送する店舗にチェック → 箱数 → 集金額</p>
+                            </div>
+                            <button onclick="toggleEdit()" class="shrink-0 px-3 py-1.5 text-sm whitespace-nowrap rounded-lg font-bold bg-sky-600 border border-sky-500">順序変更</button>
+                        </div>
+                    </header>
+                    <main class="p-4">
+                        ${rows}
+                        <button onclick="openHistory()" class="w-full mt-4 py-2 text-sm text-gray-500 underline">過去の配送履歴を見る</button>
+                    </main>
+                    <div class="fixed bottom-0 inset-x-0 z-30 bg-white/95 border-t border-gray-200 shadow-[0_-4px_12px_rgba(0,0,0,0.08)]" style="padding-bottom:env(safe-area-inset-bottom,0px)">
+                        <div class="max-w-md mx-auto p-3">
+                            <p class="text-center text-sm text-gray-600 mb-2"><b class="text-gray-900 text-base">${items.length}</b> 店舗 ・ <b class="text-gray-900 text-base">${boxes}</b> 箱</p>
+                            <button onclick="startDelivery()" class="w-full py-4 rounded-2xl text-lg font-bold shadow ${items.length ? 'bg-sky-700 text-white' : 'bg-gray-200 text-gray-500'}">この内容で配送先を決定 →</button>
+                        </div>
+                    </div>
+                </div>`;
+        }
+
         function renderMainHTML() {
+            if (dayPhase === 'prep' && !isEditMode) return renderPrepHTML();
             let activeCount = 0;
             let completedCount = 0;
             let totalB = 0;
@@ -995,13 +1105,13 @@
                 <div class="max-w-md mx-auto min-h-screen pb-20">
                     <header class="bg-blue-700 text-white p-4 sticky top-0 z-10 shadow-lg">
                         <div class="flex justify-between items-center mb-4">
-                            <h1 class="text-xl font-bold tracking-wide">本日の配送ルート</h1>
-                            <div class="flex gap-2">
-                                <button onclick="toggleEdit()" class="px-3 py-1.5 text-sm rounded-lg font-bold transition-all shadow-sm ${isEditMode ? 'bg-yellow-400 text-yellow-900' : 'bg-blue-600 text-white border border-blue-500'}">
+                            <h1 class="text-lg font-bold tracking-wide whitespace-nowrap">本日の配送</h1>
+                            <div class="flex gap-2 shrink-0">
+                                <button onclick="toggleEdit()" class="px-3 py-1.5 text-sm whitespace-nowrap rounded-lg font-bold transition-all shadow-sm ${isEditMode ? 'bg-yellow-400 text-yellow-900' : 'bg-blue-600 text-white border border-blue-500'}">
                                     ${isEditMode ? '編集完了' : '順序変更'}
                                 </button>
-                                <button onclick="toggleReport(true)" class="px-4 py-1.5 text-sm bg-white text-blue-700 rounded-lg font-bold shadow-sm">
-                                    報告
+                                <button onclick="toggleReport(true)" class="px-3 py-1.5 text-sm whitespace-nowrap bg-white text-blue-700 rounded-lg font-bold shadow-sm">
+                                    📋 報告
                                 </button>
                             </div>
                         </div>
@@ -1019,6 +1129,25 @@
                     </header>
                     <main class="p-4">
             `;
+
+            if (!isEditMode) {
+                if (!departureSent) {
+                    html += `
+                        <div class="bg-green-50 border-2 border-green-500 rounded-2xl p-4 mb-4 text-center">
+                            <p class="font-bold text-green-900">配送先を決定しました（${activeCount}店舗・${totalB}箱）</p>
+                            <button onclick="sendDeparture()" class="w-full mt-3 py-4 rounded-2xl bg-[#06C755] text-white text-lg font-bold shadow">出発報告をLINEで送る</button>
+                            <button onclick="backToPrep()" class="mt-2 text-sm font-bold text-sky-700 underline">配送先・箱数を直す</button>
+                        </div>
+                    `;
+                } else {
+                    html += `
+                        <div class="flex justify-between items-center text-xs text-gray-600 mb-3">
+                            <span>✓ 出発報告済み ・ ${activeCount}店舗 ${totalB}箱</span>
+                            <button onclick="backToPrep()" class="font-bold text-sky-700 underline">配送先・箱数を直す</button>
+                        </div>
+                    `;
+                }
+            }
 
             if (isEditMode) {
                 html += `
@@ -1210,6 +1339,7 @@
                     html += `
                         <div class="bg-green-50 text-green-800 p-4 rounded-xl mb-4 text-sm font-bold border border-green-200 text-center">
                             🎉 すべての配送が完了しました
+                            <button onclick="copyCompletion('line')" class="w-full mt-3 py-4 rounded-2xl bg-[#06C755] text-white text-lg font-bold shadow">完了報告をLINEで送る</button>
                         </div>
                     `;
                 }
