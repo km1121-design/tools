@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0369a1">
+<title>海老徳 配送 使い方</title>
+<link rel="icon" href="icons/icon-192.png">
+<style>
+  :root {
+    --bg: #f3f4f6; --card: #ffffff; --text: #111827; --sub: #4b5563; --line: #e5e7eb;
+    --blue: #0369a1; --green: #06C755; --red: #b91c1c; --redbg: #fef2f2; --yellowbg: #fefce8; --yellow: #854d0e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif; line-height: 1.7; -webkit-text-size-adjust: 100%; }
+  header { background: var(--blue); color: #fff; padding: 20px 16px 18px; }
+  header h1 { margin: 0; font-size: 22px; }
+  header p { margin: 4px 0 0; font-size: 13px; opacity: .9; }
+  main { max-width: 640px; margin: 0 auto; padding: 16px; }
+  nav { background: var(--card); border-radius: 14px; padding: 12px 16px; margin-bottom: 16px; border: 1px solid var(--line); }
+  nav b { font-size: 13px; color: var(--sub); }
+  nav ol { margin: 6px 0 0; padding-left: 22px; font-size: 15px; }
+  nav a { color: var(--blue); font-weight: bold; text-decoration: none; }
+  section { background: var(--card); border-radius: 14px; padding: 16px; margin-bottom: 16px; border: 1px solid var(--line); }
+  h2 { margin: 0 0 10px; font-size: 19px; color: var(--blue); scroll-margin-top: 12px; }
+  h3 { margin: 18px 0 6px; font-size: 16px; }
+  ol.steps { padding-left: 22px; margin: 8px 0; }
+  ol.steps li { margin-bottom: 8px; }
+  ul { padding-left: 20px; margin: 8px 0; }
+  li { margin-bottom: 4px; }
+  .btn { display: inline-block; padding: 1px 8px; border-radius: 6px; font-weight: bold; font-size: 14px; white-space: nowrap; }
+  .g { background: var(--green); color: #fff; }
+  .b { background: #2563eb; color: #fff; }
+  .w { background: #fff; color: #374151; border: 1px solid #d1d5db; }
+  .must { background: var(--redbg); border: 2px solid #fca5a5; color: var(--red); border-radius: 12px; padding: 12px; font-weight: bold; margin: 10px 0; }
+  .tip { background: var(--yellowbg); border: 1px solid #fde68a; color: var(--yellow); border-radius: 12px; padding: 10px 12px; font-size: 14px; margin: 10px 0; }
+  figure { margin: 12px auto; text-align: center; }
+  figure img { width: 100%; max-width: 300px; border-radius: 14px; border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+  figcaption { font-size: 12px; color: var(--sub); margin-top: 4px; }
+  .flow { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; counter-reset: f; }
+  .flow li { counter-increment: f; background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 10px; padding: 8px 10px 8px 44px; position: relative; margin: 0; }
+  .flow li::before { content: counter(f); position: absolute; left: 10px; top: 8px; width: 24px; height: 24px; border-radius: 50%; background: var(--blue); color: #fff; font-weight: bold; text-align: center; line-height: 24px; font-size: 14px; }
+  dl { margin: 0; }
+  dt { font-weight: bold; margin-top: 12px; }
+  dd { margin: 2px 0 0; color: var(--sub); font-size: 15px; }
+  .back { display: block; text-align: center; background: var(--green); color: #fff; font-weight: bold; padding: 14px; border-radius: 14px; text-decoration: none; margin: 8px 0 24px; font-size: 17px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>海老徳 配送　使い方</h1>
+  <p>ドライバー向けマニュアル（2026年12月版）</p>
+</header>
+<main>
+
+<nav>
+  <b>もくじ</b>
+  <ol>
+    <li><a href="#flow">1日の流れ（まずここだけ）</a></li>
+    <li><a href="#setup">最初の1回だけ：スマホに入れる</a></li>
+    <li><a href="#prep">出発前：配送先を決めて出発報告</a></li>
+    <li><a href="#togen">桃源郷（時間指定）のルール</a></li>
+    <li><a href="#run">配送中：ナビ・納品完了・集金</a></li>
+    <li><a href="#finish">全部終わったら：完了報告</a></li>
+    <li><a href="#trouble">困ったとき</a></li>
+  </ol>
+</nav>
+
+<section id="flow">
+  <h2>1. 1日の流れ</h2>
+  <ol class="flow">
+    <li>アプリを開く → <b>今日の配送準備</b>の画面になる</li>
+    <li>今日行くお店に✓、<b>箱数</b>、集金があるお店は<b>集金額</b>を入れる</li>
+    <li><span class="btn g">配送先を決定してLINEで出発報告</span> → LINEで報告グループを選んで送る</li>
+    <li>お店ごとに <span class="btn b">🚗 ナビ開始</span> で向かう</li>
+    <li>置いたら <span class="btn g">納品完了</span> → LINEで「〇〇 完了」を送る</li>
+    <li>全部終わったら <span class="btn g">完了報告をLINEで送る</span></li>
+  </ol>
+  <div class="tip">入れた内容はスマホに残ります。アプリを閉じても、電波が切れても消えません。日付が変わると、次の日は新しい準備画面から始まります。</div>
+</section>
+
+<section id="setup">
+  <h2>2. 最初の1回だけ：スマホに入れる</h2>
+  <h3>アプリを開く</h3>
+  <p>次のアドレスを開きます（LINEで送られてきたリンクを押してもOK）。</p>
+  <p style="word-break:break-all;font-weight:bold">https://km1121-design.github.io/tools/delivery-route/</p>
+
+  <h3>ホーム画面に追加（アプリのように使える）</h3>
+  <ul>
+    <li><b>iPhone</b>：<b>Safari</b>で開く → 下の共有ボタン（□に↑）→「<b>ホーム画面に追加</b>」</li>
+    <li><b>Android</b>：<b>Chrome</b>で開く → 右上の「︙」→「<b>ホーム画面に追加</b>」または「<b>アプリをインストール</b>」</li>
+  </ul>
+  <p>ホーム画面に、トラックと魚の青いアイコン「海老徳 配送」ができます。次からはこれを押して開きます。</p>
+
+  <h3>利用コードを入れる</h3>
+  <figure><img src="manual/login.webp" alt="利用コードの入力画面" loading="lazy"><figcaption>最初の1回だけ出る画面</figcaption></figure>
+  <p>管理者から個別にもらった<b>利用コード</b>を入れて <span class="btn b">はじめる</span>。そのスマホが覚えるので、次からは入れなくてOKです。</p>
+  <div class="must">利用コードは自分だけのものです。LINEグループや他の人に教えないでください。</div>
+</section>
+
+<section id="prep">
+  <h2>3. 出発前：配送先を決めて出発報告</h2>
+  <figure><img src="manual/prep.webp" alt="今日の配送準備の画面" loading="lazy"><figcaption>今日の配送準備</figcaption></figure>
+  <ol class="steps">
+    <li>今日行くお店の□を押して <b>✓</b> を付ける（もう一度押すと外れる）</li>
+    <li><span class="btn w">−</span> <span class="btn b">＋</span> で<b>箱数</b>を合わせる（✓を付けると1箱になる）</li>
+    <li>💴<b>集金あり</b>のお店は、出てくる欄に<b>集金額</b>を入れる</li>
+    <li>回る順番を変えたいときは右上の <span class="btn w">順序変更</span>（矢印で入れ替え）</li>
+    <li>下に出る「〇店舗・〇箱」が合っているか確かめる</li>
+    <li><span class="btn g">配送先を決定してLINEで出発報告</span> を押す</li>
+    <li>共有の画面で <b>LINE</b> → いつもの報告グループを選んで<b>送信</b></li>
+  </ol>
+  <div class="tip">送られる文面は「【海老徳出発報告】日付」＋お店と箱数の一覧＋件数・箱数・集金予定合計です。自分で打たなくて大丈夫です。</div>
+  <p>途中で共有の画面を閉じてしまったときは、配送画面の上に「<b>出発報告がまだ送れていません</b>」と出ます。<span class="btn g">出発報告をLINEで送る</span> で送り直せます。</p>
+  <p>出発したあとで行き先や箱数が変わったら、上の「<b>配送先・箱数を直す</b>」で準備画面に戻れます（完了にしたお店はそのまま残ります）。</p>
+</section>
+
+<section id="togen">
+  <h2>4. 桃源郷（時間指定）のルール</h2>
+  <div class="must">桃源郷は <u>11時半まで</u>（理想は11時）。<br>10時15分を過ぎて出発するときは、<u>出発の前に海老徳へ連絡</u>して、桃源郷へ伝えてもらってから出発する。</div>
+  <h3>10時15分を過ぎて出発報告を押したとき</h3>
+  <figure><img src="manual/late.webp" alt="出発が10時15分を過ぎていますの確認" loading="lazy"><figcaption>10時15分を過ぎると出る確認</figcaption></figure>
+  <ul>
+    <li>まだ連絡していない → <span class="btn w">まだ（先に連絡する）</span> を押して、海老徳へ連絡してから押し直す</li>
+    <li>連絡した → <span class="btn g">海老徳へ連絡した → 出発報告を送る</span></li>
+  </ul>
+  <h3>出発報告のあと</h3>
+  <figure><img src="manual/alert.webp" alt="時間指定の店舗がありますの表示" loading="lazy"><figcaption>出発報告を送ると出るお知らせ</figcaption></figure>
+  <p><span class="btn" style="background:#dc2626;color:#fff">わかりました</span> で閉じます。そのあとも配送画面の一番上に<b>残り時間</b>が出続けます（11時に近づくと赤くなります）。桃源郷を <b>納品完了</b> にすると消えます。</p>
+  <p>途中で間に合わなそうになったら、すぐ海老徳へ連絡してください。11時半を過ぎてランチタイムに重なったら、カウンターには置けないのでお店の指示に従い、きちんと謝ります。</p>
+</section>
+
+<section id="run">
+  <h2>5. 配送中：ナビ・納品完了・集金</h2>
+  <figure><img src="manual/run.webp" alt="本日の配送の画面" loading="lazy"><figcaption>本日の配送（上から回る順）</figcaption></figure>
+  <dl>
+    <dt>🚗 ナビ開始</dt>
+    <dd>住所の横のボタン。地図アプリが開いて、車のナビがすぐ始まります。</dd>
+    <dt>⚠️ 黄色い枠・📝 オレンジの枠</dt>
+    <dd>置き場所・入口・鍵などの注意です。着く前に必ず読んでください。鍵やキーボックスの場所・番号はオレンジの「📝 注意点」に書いてあります。</dd>
+    <dt>📝 注意点を書く</dt>
+    <dd>入口が変わった、ピンがずれていた、など気づいたことを書くと、みんなのスマホに出ます。</dd>
+    <dt>ピン修正</dt>
+    <dd>ナビの行き先がずれているとき。地図でピンを正しい場所へ動かして <b>この位置で保存</b>。お店の前にいるなら <b>📍 現在地に合わせる</b> が早いです。直したピンはみんなのスマホに反映されます。</dd>
+    <dt>納品完了</dt>
+    <dd>置き終わったら押す。そのままLINEの共有画面が開くので、報告グループへ「〇〇 完了」を送ります。完了したお店は下の「✓ 完了」に移り、番号が詰まります。</dd>
+    <dt>今日はこの店に配送しない</dt>
+    <dd>行かなくなったときだけ。「配送なし」にまとまります（「戻す」で戻せます）。</dd>
+  </dl>
+
+  <h3>集金とおつり</h3>
+  <figure><img src="manual/collection.webp" alt="集金とおつりの欄" loading="lazy"><figcaption>集金ありのお店</figcaption></figure>
+  <p><b>集金額</b>（準備で入れた金額）を確かめて、受け取った金額を<b>お預かり</b>に入れると、<b>おつり</b>が出ます。足りないときは赤で「不足」と出ます。</p>
+
+  <h3>何軒かまとめて完了にしたいとき</h3>
+  <figure><img src="manual/multi.webp" alt="まとめて完了" loading="lazy"><figcaption>お店の名前の左の□に✓</figcaption></figure>
+  <p>お店の名前の左の□に✓を付けると、下に <span class="btn g">✓ 〇件まとめて完了 → LINE報告</span> が出ます。1通のLINEでまとめて報告できます。</p>
+
+  <h3>間違えて完了にしたとき</h3>
+  <p>下の「✓ 完了」にあるお店の <span class="btn w">戻す</span> で未完了に戻せます。LINEを送り忘れたときは、その横の <span class="btn g">LINE</span> で送れます。</p>
+</section>
+
+<section id="finish">
+  <h2>6. 全部終わったら：完了報告</h2>
+  <figure><img src="manual/done.webp" alt="すべての配送が完了しました" loading="lazy"><figcaption>全部完了すると上に出るボタン</figcaption></figure>
+  <p><span class="btn g">完了報告をLINEで送る</span> → 報告グループを選んで送信。「【海老徳完了報告】日付」＋各お店の状態・箱数＋集金の一覧と合計が送られます。</p>
+  <div class="tip">集金したお金は、LINEの集金合計と合っているか確かめてから渡してください。</div>
+  <p>右上の <span class="btn w">📋 報告</span> を押すと、今日のまとめ（完了件数・箱数・集金合計）と、報告の送り直し・コピー、<b>過去の配送履歴</b>が見られます。</p>
+</section>
+
+<section id="trouble">
+  <h2>7. 困ったとき</h2>
+  <dl>
+    <dt>LINEが開かない・文面がコピーされただけになる</dt>
+    <dd>LINEを開いて、報告グループのトークに<b>長押し → ペースト</b>で貼り付けて送ってください。<span class="btn w">📋 報告</span> の「出発報告をコピー」「完了報告をコピー」でもコピーできます。</dd>
+    <dt>共有の画面でLINEが出てこない</dt>
+    <dd>共有の画面のアプリ一覧を横にずらすか「その他」からLINEを選んでください。</dd>
+    <dt>「この利用コードは使えません」と出る</dt>
+    <dd>番号を確かめて入れ直してください。それでもだめなときは管理者に連絡してください。</dd>
+    <dt>画面がおかしい・古いまま</dt>
+    <dd>アプリを一度閉じて開き直してください。入れた内容は消えません。</dd>
+    <dt>今日の内容を最初からやり直したい</dt>
+    <dd><span class="btn w">📋 報告</span> の一番下のリセットで、今日の箱数・完了をすべて消せます（元に戻せないので注意）。</dd>
+    <dt>スマホを替えた・別のスマホで使う</dt>
+    <dd>新しいスマホで「2. 最初の1回だけ」をもう一度やってください。注意点やピンはみんなで共有しているので、そのまま出ます。</dd>
+  </dl>
+</section>
+
+<a class="back" href="./">アプリを開く</a>
+
+</main>
+</body>
+</html>
