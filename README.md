@@ -8,7 +8,7 @@
 | `pages-root/` | トップページ（ツール一覧） | `/` |
 | `dashboard/` | Gooner運送事業部 経営分析ダッシュボード（Vite + React。ビルドして配置） | `/dashboard/` |
 | `invoice-tool/` | 請求書作成ツール（静的HTML/JS） | `/invoice-tool/` |
-| `delivery-route/` | 配送ルート管理（静的HTML。スマホ向け） | `/delivery-route/` |
+| `delivery-route/` | 海老徳 配送（配送ルート管理。静的HTML。スマホ向け） | `/delivery-route/` |
 | `apps-script/` | 配送ルート管理のシート連携（Google Apps Script。公開はしない。main に入ると自動で更新） | — |
 
 ## 経緯
