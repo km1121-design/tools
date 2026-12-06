@@ -895,7 +895,7 @@
 
         window.copyDeparture = function(mode) {
             const today = new Date().toLocaleDateString('ja-JP');
-            let text = `【海老徳出発報告】${today}\n\n`;
+            let text = `【海老徳出発報告】${today}${currentUser ? ' ' + currentUser.name : ''}\n\n`;
             let order = 1;
             let activeCount = 0;
             let totalB = 0;
@@ -914,7 +914,7 @@
 
         window.copyCompletion = function(mode) {
             const today = new Date().toLocaleDateString('ja-JP');
-            let text = `【海老徳完了報告】${today}\n\n`;
+            let text = `【海老徳完了報告】${today}${currentUser ? ' ' + currentUser.name : ''}\n\n`;
             let order = 1;
             let activeCount = 0;
             let completedCount = 0;
