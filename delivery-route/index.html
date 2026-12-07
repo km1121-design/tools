@@ -878,6 +878,10 @@
             reportStoreLine(id);
         };
 
+        // 配送が終わったら海老徳（世田谷区太子堂2-2-5）へ戻る。車ルートでナビを即開始
+        const RETURN_ADDRESS = '海老徳 東京都世田谷区太子堂2-2-5';
+        const RETURN_NAV_URL = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(RETURN_ADDRESS)}&travelmode=driving&dir_action=navigate`;
+
         // 店舗ごとの納品完了をLINEで報告
         window.reportStoreLine = function(id) {
             const item = routeList.find(i => i.id === id);
@@ -1449,6 +1453,7 @@
                         <div class="bg-green-50 text-green-800 p-4 rounded-xl mb-4 text-sm font-bold border border-green-200 text-center">
                             🎉 すべての配送が完了しました
                             <button onclick="copyCompletion('line')" class="w-full mt-3 py-4 rounded-2xl bg-[#06C755] text-white text-lg font-bold shadow">完了報告をLINEで送る</button>
+                            <a href="${RETURN_NAV_URL}" target="_blank" rel="noopener" class="block w-full mt-3 py-4 rounded-2xl bg-blue-600 text-white text-lg font-bold shadow">🚗 海老徳へ戻る（ナビ開始）</a>
                         </div>
                     `;
                 }
