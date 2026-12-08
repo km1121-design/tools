@@ -154,6 +154,7 @@
         const STORAGE_KEY = 'delivery-route-state-v1';
         // リストの順番を変えたら上げる。端末に保存された並び順が古いときは、新しいリストの順に戻す（箱数・完了はそのまま）
         const ORDER_VERSION = 3;
+        let orderVersion = ORDER_VERSION; // このスマホが今使っている並び順の版（配送中に標準ルートが変わったときは古い版のまま）
 
         function todayKey() {
             return new Date().toLocaleDateString('ja-JP');
@@ -163,7 +164,7 @@
             try {
                 localStorage.setItem(STORAGE_KEY, JSON.stringify({
                     date: todayKey(),
-                    orderVersion: ORDER_VERSION,
+                    orderVersion,
                     dayPhase,
                     departureSent,
                     order: routeList.map(item => item.id),
@@ -342,7 +343,12 @@
                 saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
             } catch (e) {}
             if (!saved) return;
-            if (Array.isArray(saved.order) && saved.orderVersion === ORDER_VERSION) {
+            // 標準ルートを変えた日でも、もう配送を始めているスマホはその日の順番のまま。次の日から新しい標準ルートにする
+            const runningToday = saved.date === todayKey() && (saved.dayPhase === 'run' || (!saved.dayPhase && Object.keys(saved.itemStatuses || {}).length > 0));
+            if (Array.isArray(saved.order) && saved.orderVersion !== ORDER_VERSION && runningToday) {
+                orderVersion = saved.orderVersion;
+            }
+            if (Array.isArray(saved.order) && saved.orderVersion === orderVersion) {
                 const byId = new Map(initialDeliveryData.map(item => [item.id, item]));
                 const ordered = saved.order.filter(id => byId.has(id)).map(id => byId.get(id));
                 // 新しく足した店舗は、元のリストで1つ前にある店舗のすぐ後ろに入れる（末尾に回さない）
