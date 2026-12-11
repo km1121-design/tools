@@ -101,3 +101,64 @@ test('開いたまま日付が変わったら、今日の準備から始める�
   assert.equal(gas.sheets['配送記録'].data.slice(1).some(r => r[1] === '2026-12-08'), false);
   await context.close();
 });
+
+// シートの「店舗一覧」に、アプリに入っている一覧を書き写す（順番は id の並びで指定）
+async function seedCatalog(page, gas, order, edit = () => {}) {
+  const stores = await page.evaluate(() => BUILTIN_STORES);
+  const byId = new Map(stores.map(s => [s.id, s]));
+  const sh = gas.sheets['店舗一覧'];
+  sh.data.splice(1);
+  order.forEach((id, i) => {
+    const s = Object.assign({ use: '' }, byId.get(id) || { id, name: '新しいお店', address: '千代田区1-1' });
+    edit(s);
+    const d = s.deadline || {};
+    sh.data.push([String(i + 1), String(s.id), s.name, s.address || '', s.category || '', s.payment || '', s.frequency || '', s.timeLimit || '', d.ideal || '', d.latest || '', d.departBy || '', s.note || '', s.use]);
+  });
+}
+
+test('シートの店舗一覧を直すと、準備中のスマホは新しい標準ルートになる', async () => {
+  const gas = loadGas();
+  const { page, context, errors } = await openApp(browser, srv.base, { time: at('09:00'), gas });
+  assert.ok(gas.sheets['店舗一覧'], '店舗一覧のタブができていない');
+  const builtin = await page.evaluate(() => BUILTIN_STORES.map(s => s.id));
+  // 白樺とエスペロを入れ替え、新しい店(99)を3番目に、相馬屋(24)は「停止」
+  const order = [2, 1, 99, ...builtin.filter(id => ![1, 2].includes(id))];
+  await seedCatalog(page, gas, order, s => { if (s.id === 24) s.use = '停止'; if (s.id === 2) s.note = 'シートで直した注意書き'; });
+  await page.evaluate(() => loadStoreInfo());
+  await page.waitForTimeout(300);
+  const ids = await page.evaluate(() => routeList.map(i => i.id));
+  assert.deepEqual(ids.slice(0, 3), [2, 1, 99]);
+  assert.equal(ids.includes(24), false);
+  assert.equal(await page.evaluate(() => routeList.find(i => i.id === 2).note), 'シートで直した注意書き');
+  // 開き直しても（電波が無くても）スマホに残した一覧を使う
+  await page.reload();
+  await page.waitForTimeout(500);
+  assert.deepEqual((await page.evaluate(() => routeList.map(i => i.id))).slice(0, 3), [2, 1, 99]);
+  // 桃源郷の時間指定もシートから
+  assert.deepEqual(await page.evaluate(() => routeList.find(i => i.id === 13).deadline), { ideal: '11:00', latest: '11:30', departBy: '10:15' });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('配送中のスマホは、店舗一覧が変わってもその日の順番のまま', async () => {
+  const gas = loadGas();
+  const { page, context } = await openApp(browser, srv.base, { time: at('09:00'), gas });
+  await pick(page, [1, 2, 3]);
+  await page.click('text=配送先を決定してLINEで出発報告');
+  const builtin = await page.evaluate(() => BUILTIN_STORES.map(s => s.id));
+  await seedCatalog(page, gas, [3, 2, ...builtin.filter(id => ![2, 3].includes(id))], s => { if (s.id === 1) s.use = '停止'; });
+  await page.evaluate(() => loadStoreInfo());
+  await page.waitForTimeout(300);
+  assert.deepEqual(await names(page), ['白樺', 'エスペロ', 'わびさび本店'], '配送中に順番が変わった／今日の店が消えた');
+  await context.close();
+});
+
+test('店舗一覧が空・壊れているときは、アプリに入っている一覧を使う', async () => {
+  const gas = loadGas();
+  const { page, context } = await openApp(browser, srv.base, { time: at('09:00'), gas });
+  gas.sheets['店舗一覧'].data.push(['1', 'abc', '', '', '', '', '', '', '', '', '', '', '']);
+  await page.evaluate(() => loadStoreInfo());
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => routeList.length), await page.evaluate(() => BUILTIN_STORES.length));
+  await context.close();
+});
