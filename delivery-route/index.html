@@ -148,6 +148,9 @@
         // 1日の流れ：'prep'＝配送先と箱数を決める準備、'run'＝配送中（出発報告のあと）
         let dayPhase = 'prep';
         let departureSent = false; // 今日の出発報告を送ったか
+        let departureSig = null; // 出発報告を送ったときの配送先・箱数（あとで変わったら送り直しを案内）
+        let completionSig = null; // 完了報告を送ったときの内容（送ったあとに変わったら「送り直し」を案内）
+        let stateDate = null; // 画面に出している内容の日付。アプリを開いたまま日付が変わったら今日の準備から始める
         let selected = new Set(); // まとめて完了するためにチェックした店舗
 
         // 保存（このデバイスのブラウザに保存。日付が変わったら箱数・状況はリセット、順序は引き継ぐ）
@@ -161,12 +164,17 @@
         }
 
         function saveState() {
+            // 前の日の内容を今日の記録として保存しない
+            if (stateDate && stateDate !== todayKey()) { startNewDay(); return; }
+            stateDate = todayKey();
             try {
                 localStorage.setItem(STORAGE_KEY, JSON.stringify({
                     date: todayKey(),
                     orderVersion,
                     dayPhase,
                     departureSent,
+                    departureSig,
+                    completionSig,
                     order: routeList.map(item => item.id),
                     quantities,
                     itemStatuses,
@@ -369,11 +377,13 @@
                 // 以前の版で配送を始めていた日は、配送中から続ける
                 dayPhase = saved.dayPhase || (Object.keys(itemStatuses).length || Object.values(quantities).some(q => q > 0) ? 'run' : 'prep');
                 departureSent = saved.departureSent != null ? saved.departureSent : dayPhase === 'run';
+                departureSig = saved.departureSig || null;
+                completionSig = saved.completionSig || null;
             }
         }
 
-        window.resetToday = function() {
-            if (!confirm('本日の箱数・完了状況をすべてリセットしますか？')) return;
+        // 今日の箱数・完了などを空にして、標準ルートの準備画面にする
+        function clearDay() {
             quantities = {};
             itemStatuses = {};
             collections = {};
@@ -381,9 +391,36 @@
             completedAt = {};
             dayPhase = 'prep';
             departureSent = false;
+            departureSig = null;
+            completionSig = null;
             showReport = false;
+            isEditMode = false;
+            selected.clear();
+            togenOnTime = null;
             routeList = JSON.parse(JSON.stringify(initialDeliveryData));
             orderVersion = ORDER_VERSION;
+            stateDate = todayKey();
+        }
+
+        // アプリを開いたまま日付が変わったとき
+        function startNewDay() {
+            clearDay();
+            render();
+            window.scrollTo(0, 0);
+            showToast('日付が変わったので、今日の配送準備から始めます');
+        }
+
+        function checkNewDay() {
+            if (stateDate && stateDate !== todayKey()) startNewDay();
+        }
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkNewDay(); });
+        window.addEventListener('pageshow', checkNewDay);
+        window.addEventListener('focus', checkNewDay);
+        setInterval(checkNewDay, 60000);
+
+        window.resetToday = function() {
+            if (!confirm('本日の箱数・完了状況をすべてリセットしますか？')) return;
+            clearDay();
             render();
             showToast('リセットしました');
         };
@@ -754,6 +791,7 @@
         // 初期化
         function init() {
             loadState();
+            stateDate = todayKey();
             render();
             if (needLogin()) {
                 showLogin('');
@@ -915,9 +953,38 @@
             render();
         };
 
+        // 出発報告の中身（配送先・順番・箱数・集金額）。送ったあとに変わったかを見る
+        function departureSignature() {
+            return routeList.filter(isDelivering).map(i => `${i.id}:${qtyOf(i.id)}:${collections[i.id] || ''}`).join(',');
+        }
+
+        // 完了報告の中身（それぞれの状態も含む）
+        function completionSignature() {
+            return routeList.filter(isDelivering).map(i => `${i.id}:${qtyOf(i.id)}:${itemStatuses[i.id] || ''}:${collections[i.id] || ''}`).join(',');
+        }
+
+        function departureChanged() {
+            return departureSent && departureSig !== null && departureSig !== departureSignature();
+        }
+
+        function completionSentNow() {
+            return completionSig !== null && completionSig === completionSignature();
+        }
+
+        // 完了報告（LINE）。送れたら「完了報告済み」にする
+        window.sendCompletion = function() {
+            copyCompletion('line').then(ok => {
+                if (!ok) return;
+                completionSig = completionSignature();
+                saveState();
+                render();
+            });
+        };
+
         window.copyDeparture = function(mode) {
             const today = new Date().toLocaleDateString('ja-JP');
-            let text = `【海老徳出発報告】${today}${currentUser ? ' ' + currentUser.name : ''}\n\n`;
+            const resend = mode === 'line' && departureSent;
+            let text = `【海老徳出発報告${resend ? '（訂正）' : ''}】${today}${currentUser ? ' ' + currentUser.name : ''}\n\n`;
             let order = 1;
             let activeCount = 0;
             let totalB = 0;
@@ -1206,18 +1273,26 @@
 
         // 出発報告（LINE）。送れたら上の案内を消す。共有メニューを閉じたときは案内を残して送り直せるように
         window.sendDeparture = function(lateChecked) {
+            const resend = departureSent;
             const late = lateItems();
-            if (!lateChecked && late.length) {
+            if (!lateChecked && !resend && late.length) {
                 showLateAlert(late);
                 return;
             }
             copyDeparture('line').then(ok => {
                 if (!ok) return;
                 departureSent = true;
+                departureSig = departureSignature();
                 saveState();
                 render();
-                showDeadlineAlert();
+                if (!resend) showDeadlineAlert();
             });
+        };
+
+        // 変更を報告しないとき（グループに伝える必要がない小さな変更など）
+        window.ignoreDepartureChange = function() {
+            departureSig = departureSignature();
+            render();
         };
 
         window.backToPrep = function() {
@@ -1338,6 +1413,14 @@
                             <p class="font-bold text-green-900">出発報告がまだ送れていません（${activeCount}店舗・${totalB}箱）</p>
                             <button onclick="sendDeparture()" class="w-full mt-3 py-4 rounded-2xl bg-[#06C755] text-white text-lg font-bold shadow">出発報告をLINEで送る</button>
                             <button onclick="backToPrep()" class="mt-2 text-sm font-bold text-sky-700 underline">配送先・箱数を直す</button>
+                        </div>
+                    `;
+                } else if (departureChanged()) {
+                    html += `
+                        <div class="bg-amber-50 border-2 border-amber-400 rounded-2xl p-4 mb-4 text-center">
+                            <p class="font-bold text-amber-900">出発報告のあとに配送先・箱数・集金額が変わりました（今は${activeCount}店舗・${totalB}箱）</p>
+                            <button onclick="sendDeparture()" class="w-full mt-3 py-3 rounded-2xl bg-[#06C755] text-white font-bold shadow">出発報告（訂正）をLINEで送る</button>
+                            <button onclick="ignoreDepartureChange()" class="mt-2 text-sm font-bold text-gray-500 underline">送らなくていい</button>
                         </div>
                     `;
                 } else {
@@ -1543,7 +1626,11 @@
                     html += `
                         <div class="bg-green-50 text-green-800 p-4 rounded-xl mb-4 text-sm font-bold border border-green-200 text-center">
                             🎉 すべての配送が完了しました
-                            <button onclick="copyCompletion('line')" class="w-full mt-3 py-4 rounded-2xl bg-[#06C755] text-white text-lg font-bold shadow">完了報告をLINEで送る</button>
+                            ${completionSentNow()
+                                ? `<p class="mt-3 py-3 rounded-2xl bg-white border-2 border-green-500 text-green-700 text-base">✓ 完了報告済み</p>
+                                   <button onclick="sendCompletion()" class="mt-2 text-sm font-bold text-gray-500 underline">完了報告をもう一度送る</button>`
+                                : `<button onclick="sendCompletion()" class="w-full mt-3 py-4 rounded-2xl bg-[#06C755] text-white text-lg font-bold shadow">完了報告をLINEで送る</button>
+                                   ${completionSig !== null ? '<p class="mt-2 text-xs text-amber-700">完了報告のあとに内容が変わりました。もう一度送ってください</p>' : ''}`}
                             <a href="${RETURN_NAV_URL}" target="_blank" rel="noopener" class="block w-full mt-3 py-4 rounded-2xl bg-blue-600 text-white text-lg font-bold shadow">🚗 海老徳へ戻る（ナビ開始）</a>
                         </div>
                     `;
@@ -1658,7 +1745,7 @@ ${hasCollection() ? `
                             <button onclick="copyDeparture('line')" class="py-3 rounded-xl bg-[#06C755] text-white font-bold shadow-sm">
                                 出発報告をLINEで送る
                             </button>
-                            <button onclick="copyCompletion('line')" class="py-3 rounded-xl bg-[#06C755] text-white font-bold shadow-sm">
+                            <button onclick="sendCompletion()" class="py-3 rounded-xl bg-[#06C755] text-white font-bold shadow-sm">
                                 完了報告をLINEで送る
                             </button>
                             <button onclick="copyDeparture()" class="py-2 rounded-lg bg-white text-blue-700 border border-blue-200 text-sm font-bold">
