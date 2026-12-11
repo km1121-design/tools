@@ -43,6 +43,12 @@
   dl { margin: 0; }
   dt { font-weight: bold; margin-top: 12px; }
   dd { margin: 2px 0 0; color: var(--sub); font-size: 15px; }
+  .rt { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0; }
+  .rt th, .rt td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+  .rt th { background: #f0f9ff; white-space: nowrap; }
+  .chain { font-weight: bold; line-height: 2; }
+  .chain span { display: inline-block; background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 8px; padding: 0 8px; margin: 2px 0; }
+  .chain span.hot { background: #fee2e2; border-color: #fca5a5; color: var(--red); }
   .back { display: block; text-align: center; background: var(--green); color: #fff; font-weight: bold; padding: 14px; border-radius: 14px; text-decoration: none; margin: 8px 0 24px; font-size: 17px; }
 </style>
 </head>
@@ -58,7 +64,7 @@
   <ol>
     <li><a href="#flow">1日の流れ（まずここだけ）</a></li>
     <li><a href="#setup">最初の1回だけ：スマホに入れる</a></li>
-    <li><a href="#prep">出発前：配送先を決めて出発報告</a></li>
+    <li><a href="#prep">出発前：配送先を決めて出発報告</a><br><a href="#route-change" style="font-size:14px">└ ルートを変えるとき（神田まわり）</a></li>
     <li><a href="#togen">桃源郷（時間指定）のルール</a></li>
     <li><a href="#run">配送中：ナビ・納品完了・集金</a></li>
     <li><a href="#finish">全部終わったら：完了報告</a></li>
@@ -116,6 +122,25 @@
   <p>アプリは次の順番で並びます（2026年12月11日更新）。その日に行かないお店は飛ばして、行くお店だけに番号が付きます。</p>
   <ol class="steps" style="padding-left:30px;font-size:15px"><li>白樺</li><li>エスペロ</li><li>わびさび本店</li><li>福炎や</li><li>ダイヤモンドフィッシュ</li><li>ひろ</li><li>多助</li><li>のとじ 能登治</li><li>和食の故郷</li><li>大衆酒場 焼き三昧 神田店</li><li>赤兵衛</li><li>しょうげつあん 松月庵</li><li>とうげんきょう 桃源郷 <b style="color:#b91c1c">⏰11時半まで</b></li><li>ふじみ 藤海</li><li>ともえや 巴屋</li><li>あさひや</li><li>カポペリカーノ</li><li>Hachi</li><li>りょうざんぱく 梁山泊</li><li>いっそん 一村</li><li>ぞろめ 沿露目</li><li>ぱんから 蛮殼</li><li>やなぎ家</li><li>清かわ</li><li>そうま 相馬屋</li></ol>
   <div class="tip">標準ルートが変わった日に、もう出発しているスマホはその日の順番のままです。次の日から新しい順番になります。</div>
+
+  <h3 id="route-change" style="scroll-margin-top:12px">ルートを変えるとき（神田まわり）</h3>
+  <p>その日の配送先によって、<b>能登治のあと〜カポペリカーノ</b>の回り方を変えます。出発前に <span class="btn w">順序変更</span> で下の順番に並べ替えてください。</p>
+  <div class="must">ポイント：<u>和食の故郷・焼き三昧があるか</u>と、<u>桃源郷（11時半まで）に間に合うか</u>で順番を変える。神田を回り終えたらカポペリカーノへ。</div>
+
+  <h3 style="font-size:15px">A. 和食の故郷・焼き三昧が<u>ない</u>日</h3>
+  <table class="rt">
+    <tr><th>桃源郷に<br>間に合う</th><td class="chain">能登治 → <span>赤兵衛</span> → <span class="hot">桃源郷</span> → <span>藤海</span> → <b style="white-space:nowrap">カポペリ</b></td></tr>
+    <tr><th>桃源郷に<br>間に合わない</th><td class="chain">能登治 → <span class="hot">桃源郷</span> → <span>赤兵衛</span> → <span>藤海</span> → <b style="white-space:nowrap">カポペリ</b></td></tr>
+  </table>
+  <p style="font-size:14px">間に合わないときは、桃源郷を一番先にします。</p>
+
+  <h3 style="font-size:15px">B. 和食の故郷・焼き三昧が<u>ある</u>日</h3>
+  <table class="rt">
+    <tr><th>回り方</th><td class="chain">能登治 → <span class="hot">桃源郷</span> → <span>藤海</span> → <span>和食の故郷</span> → <span>焼き三昧</span> → <span>赤兵衛</span> → <b style="white-space:nowrap">カポペリ</b></td></tr>
+  </table>
+  <p style="font-size:14px">例（2026年12月10日）：白樺 → エスペロ → 福炎や → ダイヤモンドフィッシュ → 多助 → 能登治 → 桃源郷 → 藤海 → 和食の故郷 → 焼き三昧 → 赤兵衛 → カポペリカーノ → 一村 → 蛮殼</p>
+
+  <div class="tip">松月庵・巴屋・あさひや・Hachi がある日の入れ方は、まだ決まっていません。迷ったら出発前に管理者へ確認してください。<br>順番を変えても、LINEの出発報告は並べ替えたあとの順番で送られます。</div>
   <p>途中で共有の画面を閉じてしまったときは、配送画面の上に「<b>出発報告がまだ送れていません</b>」と出ます。<span class="btn g">出発報告をLINEで送る</span> で送り直せます。</p>
   <p>出発したあとで行き先や箱数が変わったら、上の「<b>配送先・箱数を直す</b>」で準備画面に戻れます（完了にしたお店はそのまま残ります）。</p>
 </section>
