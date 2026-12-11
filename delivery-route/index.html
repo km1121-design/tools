@@ -864,7 +864,7 @@
             render();
         };
 
-        // チェックした店舗をまとめて完了にし、1通のLINEで報告
+        // チェックした店舗をまとめて完了にする（LINEは出発報告と最後の完了報告だけ）
         window.completeSelected = function() {
             const items = routeList.filter(item => selected.has(item.id));
             if (!items.length) return;
@@ -875,24 +875,20 @@
             });
             selected.clear();
             render();
-            deliver(items.map(item => `${item.name} 完了`).join('\n'), 'line');
+            showToast(`${items.length}件を完了にしました`);
         };
 
         window.completeStore = function(id) {
             selected.delete(id);
             setStatus(id, 'completed');
-            reportStoreLine(id);
+            const item = routeList.find(i => i.id === id);
+            showToast(`${item ? item.name : ''} を完了にしました`);
         };
 
         // 配送が終わったら海老徳（世田谷区太子堂2-2-5）へ戻る。車ルートでナビを即開始
         const RETURN_ADDRESS = '海老徳 東京都世田谷区太子堂2-2-5';
         const RETURN_NAV_URL = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(RETURN_ADDRESS)}&travelmode=driving&dir_action=navigate`;
 
-        // 店舗ごとの納品完了をLINEで報告
-        window.reportStoreLine = function(id) {
-            const item = routeList.find(i => i.id === id);
-            deliver(`${item.name} 完了`, 'line');
-        };
 
         window.moveItem = function(index, dir) {
             const target = index + dir;
@@ -1326,8 +1322,7 @@
                     html += `
                                 <div class="flex items-center gap-2 shrink-0">
                                     ${isCompleted
-                                        ? `<span class="text-xs font-bold text-white bg-green-500 px-2.5 py-1.5 rounded-full">✓ ${completedAt[item.id] || '完了'}</span>
-                                           <button onclick="reportStoreLine(${item.id})" class="px-2.5 py-1.5 rounded-lg text-xs font-bold text-white bg-[#06C755]">LINE</button>`
+                                        ? `<span class="text-xs font-bold text-white bg-green-500 px-2.5 py-1.5 rounded-full">✓ ${completedAt[item.id] || '完了'}</span>`
                                         : `<span class="text-xs font-bold text-white bg-gray-500 px-2.5 py-1.5 rounded-full">配送なし</span>`}
                                     <button onclick="setStatus(${item.id}, '${isCompleted ? 'completed' : 'skipped'}')" class="px-2.5 py-1.5 rounded-lg text-xs font-bold text-gray-600 bg-white border border-gray-300">
                                         戻す
@@ -1489,7 +1484,7 @@
                 html += `
                     <div class="fixed left-1/2 -translate-x-1/2 bottom-4 z-30 w-[92%] max-w-md">
                         <button onclick="completeSelected()" class="w-full py-4 rounded-2xl bg-[#06C755] text-white text-lg font-bold shadow-xl">
-                            ✓ ${selCount}件まとめて完了 → LINE報告
+                            ✓ ${selCount}件まとめて完了
                         </button>
                     </div>
                 `;
