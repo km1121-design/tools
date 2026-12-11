@@ -20,7 +20,8 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Playwright がブラウザの部品を入れられる版に固定
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: tests/delivery-route
