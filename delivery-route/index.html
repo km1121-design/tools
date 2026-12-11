@@ -348,7 +348,8 @@
             if (Array.isArray(saved.order) && saved.orderVersion !== ORDER_VERSION && runningToday) {
                 orderVersion = saved.orderVersion;
             }
-            if (Array.isArray(saved.order) && saved.orderVersion === orderVersion) {
+            // 並び順（順序変更・おすすめ順）はその日だけ。次の日は標準ルートから始める
+            if (Array.isArray(saved.order) && saved.orderVersion === orderVersion && saved.date === todayKey()) {
                 const byId = new Map(initialDeliveryData.map(item => [item.id, item]));
                 const ordered = saved.order.filter(id => byId.has(id)).map(id => byId.get(id));
                 // 新しく足した店舗は、元のリストで1つ前にある店舗のすぐ後ろに入れる（末尾に回さない）
@@ -381,6 +382,8 @@
             dayPhase = 'prep';
             departureSent = false;
             showReport = false;
+            routeList = JSON.parse(JSON.stringify(initialDeliveryData));
+            orderVersion = ORDER_VERSION;
             render();
             showToast('リセットしました');
         };
@@ -890,9 +893,22 @@
         const RETURN_NAV_URL = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(RETURN_ADDRESS)}&travelmode=driving&dir_action=navigate`;
 
 
+        // 順序変更中に表示する店舗：今日配送する店舗だけ（まだ1店も選んでいなければ全店舗）
+        function editVisible(item) {
+            return !routeList.some(isDelivering) || isDelivering(item);
+        }
+
+        // 表示している店舗のうち、上（dir=-1）／下（dir=1）の隣の位置
+        function moveTarget(index, dir) {
+            for (let j = index + dir; j >= 0 && j < routeList.length; j += dir) {
+                if (editVisible(routeList[j])) return j;
+            }
+            return -1;
+        }
+
         window.moveItem = function(index, dir) {
-            const target = index + dir;
-            if (target < 0 || target >= routeList.length) return;
+            const target = moveTarget(index, dir);
+            if (target < 0) return;
             const temp = routeList[index];
             routeList[index] = routeList[target];
             routeList[target] = temp;
@@ -1090,6 +1106,78 @@
             document.getElementById('alert').classList.add('hidden');
         };
 
+        // ===== おすすめ順（神田まわり） =====
+        // 和食の故郷(10)・焼き三昧(25)がある日：桃源郷 → 藤海 → 和食の故郷 → 焼き三昧 → 赤兵衛
+        // ない日：桃源郷に間に合うなら 赤兵衛 → 桃源郷 → 藤海、間に合わないなら 桃源郷 → 赤兵衛 → 藤海
+        const KANDA_IDS = [10, 25, 11, 13, 14];
+        const TOGEN_DEPART_BY = '10:15';
+        let togenOnTime = null; // null=時刻で自動（10:15前なら間に合う）、true/false=ドライバーが選んだ
+
+        function recommendation() {
+            const present = KANDA_IDS.filter(id => routeList.some(item => item.id === id && isDelivering(item)));
+            if (present.length < 2) return null;
+            const hasFurusato = present.includes(10) || present.includes(25);
+            const onTime = togenOnTime === null ? minutesUntil(TOGEN_DEPART_BY) >= 0 : togenOnTime;
+            const pattern = hasFurusato ? [13, 14, 10, 25, 11] : (onTime ? [11, 13, 14] : [13, 11, 14]);
+            const seq = pattern.filter(id => present.includes(id));
+            // 神田の店舗をひとまとまりにして、いちばん先に来る神田の店舗の位置に入れる。ほかの店舗の順番は変えない
+            const order = [];
+            let placed = false;
+            routeList.forEach(item => {
+                if (present.includes(item.id)) {
+                    if (!placed) { seq.forEach(id => order.push(routeList.find(i => i.id === id))); placed = true; }
+                } else {
+                    order.push(item);
+                }
+            });
+            const current = routeList.filter(item => present.includes(item.id)).map(item => item.id);
+            return {
+                order, seq, hasFurusato, onTime,
+                askTime: !hasFurusato && present.includes(11) && present.includes(13),
+                applied: current.join(',') === seq.join(',') && routeList.findIndex(i => i.id === seq[0]) + seq.length - 1 === routeList.findIndex(i => i.id === seq[seq.length - 1])
+            };
+        }
+
+        function shortName(id) {
+            const item = routeList.find(i => i.id === id);
+            return item ? item.name.replace(/^大衆酒場\s*/, '').replace(/\s*神田店$/, '').split(' ').pop() : '';
+        }
+
+        function recommendHTML() {
+            const rec = recommendation();
+            if (!rec) return '';
+            const chain = rec.seq.map(id => `<span class="inline-block bg-white border border-indigo-200 rounded-md px-1.5 my-0.5 ${id === 13 ? 'text-red-700' : ''}">${escapeHtml(shortName(id))}</span>`).join(' → ');
+            return `
+                <div class="bg-indigo-50 border-2 border-indigo-300 rounded-xl p-3 mb-3">
+                    <p class="font-bold text-indigo-900 text-sm">🧭 今日のおすすめ順（神田まわり）</p>
+                    <p class="text-xs text-indigo-800 mt-0.5">${rec.hasFurusato ? '和食の故郷・焼き三昧がある日の回り方' : '和食の故郷・焼き三昧がない日の回り方'}</p>
+                    ${rec.askTime ? `
+                    <div class="flex items-center gap-2 mt-2 text-sm font-bold">
+                        <span class="text-gray-700 shrink-0">桃源郷に</span>
+                        <button onclick="setTogenOnTime(true)" class="flex-1 py-1.5 rounded-lg border-2 ${rec.onTime ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-gray-300 text-gray-600'}">間に合う</button>
+                        <button onclick="setTogenOnTime(false)" class="flex-1 py-1.5 rounded-lg border-2 ${!rec.onTime ? 'bg-red-600 border-red-600 text-white' : 'bg-white border-gray-300 text-gray-600'}">間に合わない</button>
+                    </div>` : ''}
+                    <p class="text-sm font-bold text-gray-800 mt-2 leading-relaxed">${chain}</p>
+                    ${rec.applied
+                        ? `<p class="text-sm font-bold text-green-700 mt-2">✓ おすすめ順になっています</p>`
+                        : `<button onclick="applyRecommendation()" class="w-full mt-2 py-2.5 rounded-lg bg-indigo-600 text-white font-bold">この順番にする</button>`}
+                    <p class="text-xs text-gray-500 mt-1.5">並べ替えは今日だけ。明日は標準ルートから始まります。</p>
+                </div>`;
+        }
+
+        window.setTogenOnTime = function(v) {
+            togenOnTime = v;
+            render();
+        };
+
+        window.applyRecommendation = function() {
+            const rec = recommendation();
+            if (!rec) return;
+            routeList = rec.order;
+            render();
+            showToast('おすすめ順にしました');
+        };
+
         // ===== 準備（配送先・箱数・集金額を決める） =====
         window.prepToggle = function(id) {
             quantities[id] = qtyOf(id) > 0 ? 0 : 1;
@@ -1186,11 +1274,13 @@
                         <p class="text-xs text-sky-100 mt-1">${todayKey()} ・ ✓配送先 → 箱数 → 集金額 → 下の緑のボタン</p>
                     </header>
                     <main class="p-4">
+                        ${recommendHTML()}
                         ${rows}
                         <button onclick="openHistory()" class="w-full mt-4 py-2 text-sm text-gray-500 underline">過去の配送履歴を見る</button>
                     </main>
                     <div class="fixed bottom-0 inset-x-0 z-30 bg-white/95 border-t border-gray-200 shadow-[0_-4px_12px_rgba(0,0,0,0.08)]" style="padding-bottom:env(safe-area-inset-bottom,0px)">
                         <div class="max-w-md mx-auto p-3">
+                            ${(() => { const rec = recommendation(); return rec && !rec.applied ? `<button onclick="window.scrollTo({top:0,behavior:'smooth'})" class="w-full text-xs font-bold text-indigo-800 bg-indigo-50 border border-indigo-200 rounded-lg p-2 mb-2">🧭 おすすめ順（神田まわり）があります → 上で確認</button>` : ''; })()}
                             ${items.some(i => i.deadline) ? `<p class="text-xs font-bold text-red-700 bg-red-50 border border-red-200 rounded-lg p-2 mb-2">⏰ 桃源郷は11時半まで（理想11時）。10時15分を過ぎて出発する時は、<u>出発前に海老徳へ連絡</u>して桃源郷へ伝えてもらってから出発</p>` : ''}
                             <p class="text-center text-sm text-gray-600 mb-2"><b class="text-gray-900 text-base">${items.length}</b> 店舗 ・ <b class="text-gray-900 text-base">${boxes}</b> 箱</p>
                             <button onclick="startDelivery()" class="w-full py-4 rounded-2xl text-lg font-bold shadow ${items.length ? 'bg-[#06C755] text-white' : 'bg-gray-200 text-gray-500'}">配送先を決定してLINEで出発報告</button>
@@ -1332,10 +1422,10 @@
                 } else if (isEditMode) {
                     html += `
                                 <div class="flex items-center gap-1 shrink-0">
-                                    <button onclick="moveItem(${index}, -1)" ${index === 0 ? 'disabled' : ''} class="w-8 h-8 rounded bg-gray-200 flex items-center justify-center ${index === 0 ? 'opacity-30' : 'active:bg-gray-300'}">
+                                    <button onclick="moveItem(${index}, -1)" ${moveTarget(index, -1) < 0 ? 'disabled' : ''} class="w-8 h-8 rounded bg-gray-200 flex items-center justify-center ${moveTarget(index, -1) < 0 ? 'opacity-30' : 'active:bg-gray-300'}">
                                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
                                     </button>
-                                    <button onclick="moveItem(${index}, 1)" ${index === routeList.length - 1 ? 'disabled' : ''} class="w-8 h-8 rounded bg-gray-200 flex items-center justify-center ${index === routeList.length - 1 ? 'opacity-30' : 'active:bg-gray-300'}">
+                                    <button onclick="moveItem(${index}, 1)" ${moveTarget(index, 1) < 0 ? 'disabled' : ''} class="w-8 h-8 rounded bg-gray-200 flex items-center justify-center ${moveTarget(index, 1) < 0 ? 'opacity-30' : 'active:bg-gray-300'}">
                                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
                                     </button>
                                 </div>
@@ -1429,8 +1519,8 @@
             };
 
             if (isEditMode) {
-                // 順序変更中は全店舗をルート順に表示
-                routeList.forEach((item, index) => { html += renderCard(item, index, numbers[item.id]); });
+                // 順序変更中は今日配送する店舗だけをルート順に表示
+                routeList.forEach((item, index) => { if (editVisible(item)) html += renderCard(item, index, numbers[item.id]); });
             } else {
                 // 未完了 → 完了 → 配送なし（折りたたみ）の順に表示
                 const pending = [], done = [], skipped = [];
