@@ -107,7 +107,8 @@
 
     <script>
         // 納品先データ
-        const initialDeliveryData = [
+        // アプリに入っている店舗一覧。シートの「店舗一覧」が読めないとき（初めて開いた・電波が無い）に使う
+        const BUILTIN_STORES = [
             { id: 1, name: "白樺", address: "銀座7-2-16-6階", category: "", payment: "", frequency: "週1~2", note: "人が居たら店内へ(指示有り)、居なければEV降りて左側に置く。直送納品されている場合の発泡もあれば回収。", timeLimit: "" },
             { id: 2, name: "エスペロ", address: "銀座5-6-10 B1F", category: "洋食", payment: "", frequency: "ほぼ毎日少量", note: "店内調理場まで、中身だけ。", timeLimit: "" },
             { id: 3, name: "わびさび本店", address: "新橋2-9-6烏森神社ビル3F", category: "居酒屋", payment: "", frequency: "月~金", note: "人がいれば店内入って正面のキッチンに中身だけ、いなければEV降りて右側に置く。", timeLimit: "" },
@@ -135,6 +136,46 @@
             { id: 24, name: "そうま 相馬屋", address: "中央区佃2-6-3", category: "蕎麦屋", payment: "集金", frequency: "月に1~2", note: "店内カウンターへ中身だけ。", timeLimit: "12時〜13時 納品NG" }
         ];
 
+        // シートの「店舗一覧」（管理者が直す）。読めた分はスマホにも残し、次に開いたときはそれを使う
+        const CATALOG_KEY = 'delivery-route-catalog-v1';
+        const CATALOG_OFF = ['停止', '無効', '使わない', '×', '✕', 'x', 'no', 'off', 'false', '0', 'いいえ'];
+
+        /** シートの行をアプリの形に直す。おかしい行は飛ばし、1店も無ければ null */
+        function parseCatalog(rows) {
+            if (!Array.isArray(rows)) return null;
+            const seen = new Set();
+            const list = [];
+            const hm = v => /^\d{1,2}:\d{2}$/.test(String(v || '').trim()) ? String(v).trim().padStart(5, '0') : '';
+            rows.forEach((r, index) => {
+                const id = Number(String(r.id || '').trim());
+                const name = String(r.name || '').trim();
+                if (!Number.isInteger(id) || id <= 0 || seen.has(id) || !name) return;
+                if (CATALOG_OFF.includes(String(r.use || '').trim().toLowerCase())) return;
+                seen.add(id);
+                const order = parseFloat(r.order);
+                const item = {
+                    id, name,
+                    address: String(r.address || '').trim(),
+                    category: String(r.category || '').trim(),
+                    payment: String(r.payment || '').trim(),
+                    frequency: String(r.frequency || '').trim(),
+                    note: String(r.note || '').trim(),
+                    timeLimit: String(r.timeLimit || '').trim()
+                };
+                if (hm(r.latest)) item.deadline = { ideal: hm(r.ideal) || hm(r.latest), latest: hm(r.latest), departBy: hm(r.departBy) };
+                list.push({ item, order: Number.isFinite(order) ? order : Infinity, index });
+            });
+            if (!list.length) return null;
+            list.sort((a, b) => a.order - b.order || a.index - b.index);
+            return list.map(x => x.item);
+        }
+
+        function loadCatalogCache() {
+            try { return parseCatalog(JSON.parse(localStorage.getItem(CATALOG_KEY))); } catch (e) { return null; }
+        }
+
+        let initialDeliveryData = loadCatalogCache() || BUILTIN_STORES;
+
         // 状態管理
         let routeList = JSON.parse(JSON.stringify(initialDeliveryData));
         let quantities = {};
@@ -158,8 +199,9 @@
         // 保存（このデバイスのブラウザに保存。日付が変わったら箱数・状況はリセット、順序は引き継ぐ）
         const STORAGE_KEY = 'delivery-route-state-v1';
         // リストの順番を変えたら上げる。端末に保存された並び順が古いときは、新しいリストの順に戻す（箱数・完了はそのまま）
-        const ORDER_VERSION = 4;
-        let orderVersion = ORDER_VERSION; // このスマホが今使っている並び順の版（配送中に標準ルートが変わったときは古い版のまま）
+        // 標準ルートの版＝店舗IDの並び。シートで順番を変えると変わる
+        function standardKey() { return initialDeliveryData.map(i => i.id).join(','); }
+        let orderVersion = standardKey(); // このスマホが今使っている並び順の版（配送中に標準ルートが変わったときは古い版のまま）
 
         function todayKey() {
             return new Date().toLocaleDateString('ja-JP');
@@ -355,20 +397,12 @@
             if (!saved) return;
             // 標準ルートを変えた日でも、もう配送を始めているスマホはその日の順番のまま。次の日から新しい標準ルートにする
             const runningToday = saved.date === todayKey() && (saved.dayPhase === 'run' || (!saved.dayPhase && Object.keys(saved.itemStatuses || {}).length > 0));
-            if (Array.isArray(saved.order) && saved.orderVersion !== ORDER_VERSION && runningToday) {
+            if (Array.isArray(saved.order) && saved.orderVersion !== standardKey() && runningToday) {
                 orderVersion = saved.orderVersion;
             }
             // 並び順（順序変更・おすすめ順）はその日だけ。次の日は標準ルートから始める
             if (Array.isArray(saved.order) && saved.orderVersion === orderVersion && saved.date === todayKey()) {
-                const byId = new Map(initialDeliveryData.map(item => [item.id, item]));
-                const ordered = saved.order.filter(id => byId.has(id)).map(id => byId.get(id));
-                // 新しく足した店舗は、元のリストで1つ前にある店舗のすぐ後ろに入れる（末尾に回さない）
-                initialDeliveryData.forEach((item, i) => {
-                    if (saved.order.includes(item.id)) return;
-                    const prev = initialDeliveryData.slice(0, i).reverse().find(p => ordered.includes(p));
-                    ordered.splice(prev ? ordered.indexOf(prev) + 1 : 0, 0, item);
-                });
-                routeList = JSON.parse(JSON.stringify(ordered));
+                routeList = orderedList(saved.order);
             }
             if (saved.date === todayKey()) {
                 quantities = saved.quantities || {};
@@ -382,6 +416,42 @@
                 departureSig = saved.departureSig || null;
                 completionSig = saved.completionSig || null;
             }
+        }
+
+        /**
+         * 並び順（店舗IDの列）を、今の店舗一覧に当てはめる。
+         * 一覧に無い店は外し（keep にある店＝今日の箱数・状態がある店は残す）、新しい店は標準ルートで1つ前の店のすぐ後ろに入れる
+         */
+        function orderedList(order, keep) {
+            const byId = new Map(initialDeliveryData.map(item => [item.id, item]));
+            const ordered = [];
+            order.forEach(id => {
+                if (byId.has(id)) ordered.push(byId.get(id));
+                else if (keep && keep.has(id)) ordered.push(keep.get(id));
+            });
+            initialDeliveryData.forEach((item, i) => {
+                if (order.includes(item.id)) return;
+                const prev = initialDeliveryData.slice(0, i).reverse().find(p => ordered.includes(p));
+                ordered.splice(prev ? ordered.indexOf(prev) + 1 : 0, 0, item);
+            });
+            return JSON.parse(JSON.stringify(ordered));
+        }
+
+        /** シートの店舗一覧が届いたとき。変わっていれば入れ替える（配送中・並べ替え済みの今日の順番は崩さない） */
+        function applyCatalog(rows) {
+            const next = parseCatalog(rows);
+            if (!next) return false;
+            if (JSON.stringify(next) === JSON.stringify(initialDeliveryData)) return false;
+            try { localStorage.setItem(CATALOG_KEY, JSON.stringify(rows)); } catch (e) {}
+            const oldKey = standardKey();
+            const currentIds = routeList.map(i => i.id);
+            const followingStandard = dayPhase === 'prep' && currentIds.join(',') === oldKey;
+            const keep = new Map(routeList.filter(i => quantities[i.id] > 0 || itemStatuses[i.id]).map(i => [i.id, i]));
+            initialDeliveryData = next;
+            routeList = followingStandard ? JSON.parse(JSON.stringify(next)) : orderedList(currentIds, keep);
+            orderVersion = standardKey();
+            saveState();
+            return true;
         }
 
         // 今日の箱数・完了などを空にして、標準ルートの準備画面にする
@@ -400,7 +470,7 @@
             selected.clear();
             togenOnTime = null;
             routeList = JSON.parse(JSON.stringify(initialDeliveryData));
-            orderVersion = ORDER_VERSION;
+            orderVersion = standardKey();
             stateDate = todayKey();
         }
 
@@ -637,6 +707,7 @@
                 (data.stores || []).forEach(st => { next[st.storeId] = st; });
                 storeInfo = next;
                 try { localStorage.setItem(STORE_CACHE_KEY, JSON.stringify(storeInfo)); } catch (e) {}
+                applyCatalog(data.catalog);
                 render();
             } catch (e) {
                 setSyncStatus('error', e.message);

@@ -4,6 +4,7 @@
  * アプリ（スマホ）から直接呼ばれ、次の2つのタブを読み書きする。タブ・見出しが無ければ自動で作る。
  *   配送記録 … 1日×1店舗＝1行（行ID＝日付_店舗ID で上書きするので、何度送っても行は増えない）
  *   店舗情報 … 店舗ごとの注意点とピン位置（全端末で共有）
+ *   店舗一覧 … お店の一覧と標準ルート（管理者が直す。アプリは開くたびに読み、全員に反映）
  *
  * 利用コード：「利用者」タブに 名前 / 利用コード / 有効（空欄で有効。止めるときは「停止」）を書く。
  *   アプリは最初に利用コードを聞き、以後は記録・注意点に名簿の名前が入る。
@@ -18,7 +19,7 @@
  *   書き換えたら「デプロイを管理 → 編集 → バージョン: 新しいバージョン」で出し直す（URL は変わらない）
  */
 
-const SCRIPT_VERSION = 6;
+const SCRIPT_VERSION = 7;
 
 /**
  * 保存先のスプレッドシート「海老徳 配送ルート（データ）」の ID。
@@ -45,6 +46,11 @@ const TABS = {
   stores: {
     name: '店舗情報',
     header: ['店舗ID', '店舗', '注意点', 'ピン緯度', 'ピン経度', '更新者', '更新日時']
+  },
+  // お店の一覧と標準ルート（順番の小さい順に回る）。店舗IDは記録とつながっているので変えない
+  catalog: {
+    name: '店舗一覧',
+    header: ['順番', '店舗ID', '店舗', '住所', '種類', '集金', '頻度', '時間指定', '理想時刻', '締め切り', '出発の目安', '注意書き', '使う']
   }
 };
 
@@ -187,7 +193,7 @@ function doGet(e) {
     lock.releaseLock();
   }
   if (checked.error) return json_({ ok: false, error: checked.error });
-  return json_({ ok: true, stores: readStores_() });
+  return json_({ ok: true, stores: readStores_(), catalog: readCatalog_() });
 }
 
 function doPost(e) {
@@ -210,7 +216,7 @@ function doPost(e) {
       case 'login': return json_({ ok: true, user: user.name });
       case 'saveDay': return json_(saveDay_(Object.assign({}, body, { device: user.name })));
       case 'saveStore': return json_(saveStore_(Object.assign({}, body, { by: user.name })));
-      case 'stores': return json_({ ok: true, stores: readStores_() });
+      case 'stores': return json_({ ok: true, stores: readStores_(), catalog: readCatalog_() });
       default: return json_({ ok: false, error: 'action' });
     }
   } catch (err) {
@@ -297,6 +303,19 @@ function toStore_(r) {
     by: String(r[5] || ''),
     at: String(r[6] || '')
   };
+}
+
+/** 店舗一覧（並べ替えや確かめはアプリ側でする）。 */
+function readCatalog_() {
+  const def = TABS.catalog;
+  const cell = v => (v instanceof Date ? Utilities.formatDate(v, 'Asia/Tokyo', 'HH:mm') : String(v == null ? '' : v).trim());
+  return rows_(sheet_(def), def.header.length)
+    .filter(r => cell(r[1]) !== '')
+    .map(r => ({
+      order: cell(r[0]), id: cell(r[1]), name: cell(r[2]), address: cell(r[3]), category: cell(r[4]),
+      payment: cell(r[5]), frequency: cell(r[6]), timeLimit: cell(r[7]),
+      ideal: cell(r[8]), latest: cell(r[9]), departBy: cell(r[10]), note: cell(r[11]), use: cell(r[12])
+    }));
 }
 
 function readStores_() {
