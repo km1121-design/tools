@@ -18,7 +18,7 @@
  *   書き換えたら「デプロイを管理 → 編集 → バージョン: 新しいバージョン」で出し直す（URL は変わらない）
  */
 
-const SCRIPT_VERSION = 5;
+const SCRIPT_VERSION = 6;
 
 /**
  * 保存先のスプレッドシート「海老徳 配送ルート（データ）」の ID。
@@ -81,6 +81,37 @@ function userOf_(code) {
     return { name: name };
   }
   return null;
+}
+
+/**
+ * 利用コードの総当たり対策。
+ * 間違ったコードが FAIL_LIMIT 回（FAIL_WINDOW_SEC 秒のあいだ、全員の合計）続いたら、LOCK_SEC 秒は
+ * どのコードも確かめずに 'locked' を返す（当たっているかどうかを教えない）。
+ * 正しいコードの人も、その間は記録の保存が止まる（アプリは手元に残して、あとで自動でやり直す）。
+ */
+const FAIL_LIMIT = 20;
+const FAIL_WINDOW_SEC = 600;
+const LOCK_SEC = 900;
+
+function isLocked_() {
+  return CacheService.getScriptCache().get('code_locked') === '1';
+}
+
+function noteFailure_() {
+  const cache = CacheService.getScriptCache();
+  const key = 'code_fail_' + Math.floor(Date.now() / (FAIL_WINDOW_SEC * 1000));
+  const count = Number(cache.get(key) || 0) + 1;
+  cache.put(key, String(count), FAIL_WINDOW_SEC);
+  if (count >= FAIL_LIMIT) cache.put('code_locked', '1', LOCK_SEC);
+}
+
+/** 利用コードを確かめる。{user} か {error: 'user' | 'locked'}。間違いは数える。スクリプトのロック中に呼ぶ。 */
+function checkCode_(code) {
+  if (isLocked_()) return { error: 'locked' };
+  const user = userOf_(code);
+  if (user) return { user: user };
+  noteFailure_();
+  return { error: 'user' };
 }
 
 /** シートに書く文字。= + - @ で始まると数式として動くので、先頭に ' を付けて文字のままにする。 */
@@ -147,7 +178,15 @@ function doGet(e) {
     return json_({ ok: true, version: SCRIPT_VERSION, ready: token_() !== '' && sheet !== '', sheet: sheet });
   }
   if (!token_() || p.token !== token_()) return json_({ ok: false, error: 'token' });
-  if (!userOf_(p.code)) return json_({ ok: false, error: 'user' });
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  let checked;
+  try {
+    checked = checkCode_(p.code);
+  } finally {
+    lock.releaseLock();
+  }
+  if (checked.error) return json_({ ok: false, error: checked.error });
   return json_({ ok: true, stores: readStores_() });
 }
 
@@ -164,8 +203,9 @@ function doPost(e) {
   lock.waitLock(20000);
   try {
     // 利用コードで本人を確かめる。記録の「端末」・注意点の「更新者」は名簿の名前にする
-    const user = userOf_(body.code);
-    if (!user) return json_({ ok: false, error: 'user' });
+    const checked = checkCode_(body.code);
+    if (checked.error) return json_({ ok: false, error: checked.error });
+    const user = checked.user;
     switch (body.action) {
       case 'login': return json_({ ok: true, user: user.name });
       case 'saveDay': return json_(saveDay_(Object.assign({}, body, { device: user.name })));

@@ -1,10 +1,10 @@
 // 配送ルート管理のサービスワーカー
 // ページ本体は「ネット優先」（更新がすぐ反映される）。電波が無いときは前回のものを表示する。
-// 外部の部品（Tailwind・地図ライブラリなど）は前回のものを先に使い、裏で新しいものを取りに行く。
-const CACHE = 'delivery-route-v1';
+// 見た目・地図の部品は同梱（vendor/）。外のサイトのものは前回のものを先に使い、裏で新しいものを取りに行く。
+const CACHE = 'delivery-route-v2';
 
 self.addEventListener('install', event => {
-    event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(['./', './manifest.webmanifest'])));
+    event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(['./', './manifest.webmanifest', './vendor/app.css', './vendor/leaflet/leaflet.css', './vendor/leaflet/leaflet.js'])));
     self.skipWaiting();
 });
 

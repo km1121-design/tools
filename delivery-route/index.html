@@ -13,9 +13,11 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="海老徳 配送">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- 見た目と地図の部品はアプリに同梱（電波が弱くても、外のサイトが止まっても開ける）。
+         app.css は tests/delivery-route で `npm run build:css` して作る -->
+    <link rel="stylesheet" href="vendor/app.css">
+    <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+    <script src="vendor/leaflet/leaflet.js"></script>
     <style>
         body {
             font-family: 'Inter', 'Noto Sans JP', sans-serif;
@@ -567,6 +569,7 @@
                         showLogin('利用コードが使えなくなりました。入れ直してください');
                     }
                 }
+                if (data.error === 'locked') message = '間違った利用コードが続いたため、しばらく（15分ほど）使えません。記録はスマホに残っていて、あとで自動で送ります';
                 if (data.error === 'action' && body.action === 'login') loginSupported = false;
                 const err = new Error(message);
                 err.code = data.error;
@@ -615,9 +618,13 @@
                 return true;
             } catch (e) {
                 setSyncStatus('error', e.message);
+                // 電波が戻らない・しばらく使えないときも、5分後にもう一度送る
+                clearTimeout(syncRetryTimer);
+                syncRetryTimer = setTimeout(() => { if (syncStatus.state === 'error') syncToday(); }, 5 * 60000);
                 return false;
             }
         }
+        let syncRetryTimer = null;
 
         window.addEventListener('online', () => { if (syncStatus.state === 'error') syncToday(); });
 
@@ -1465,8 +1472,8 @@
                 const mapUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}&travelmode=driving&dir_action=navigate`;
 
                 html += `
-                    <div class="bg-white rounded-xl shadow-sm transition-all duration-300 border-l-4 overflow-hidden
-                        ${isSkipped ? 'border-gray-300 opacity-60 bg-gray-50 mb-2' : isCompleted ? 'border-green-400 opacity-90 bg-green-50 mb-2' : 'border-blue-500 mb-4'} ${isSelected ? 'ring-2 ring-green-500' : ''}">
+                    <div class="rounded-xl shadow-sm transition-all duration-300 border-l-4 overflow-hidden
+                        ${isSkipped ? 'border-gray-300 opacity-60 bg-gray-50 mb-2' : isCompleted ? 'border-green-400 opacity-90 bg-green-50 mb-2' : 'bg-white border-blue-500 mb-4'} ${isSelected ? 'ring-2 ring-green-500' : ''}">
                         <div class="${isCollapsed ? 'p-3' : 'p-4'}">
                             <div class="flex justify-between items-center ${!isCollapsed ? 'mb-3' : ''}">
                                 <div class="flex items-center gap-2 overflow-hidden">

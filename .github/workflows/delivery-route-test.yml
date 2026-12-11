@@ -1,0 +1,36 @@
+# 海老徳 配送アプリ（delivery-route/）とシートのスクリプトの自動テスト。
+# 変更が main に入る前（プルリクエスト）と、入ったあとに走る。
+name: 配送アプリのテスト
+on:
+  pull_request:
+    paths:
+      - 'delivery-route/**'
+      - 'apps-script/delivery-route.gs'
+      - 'tests/delivery-route/**'
+      - '.github/workflows/delivery-route-test.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'delivery-route/**'
+      - 'apps-script/delivery-route.gs'
+      - 'tests/delivery-route/**'
+      - '.github/workflows/delivery-route-test.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tests/delivery-route
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/delivery-route/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
